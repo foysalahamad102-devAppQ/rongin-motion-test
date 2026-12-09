@@ -1,0 +1,93 @@
+name: Release OTA web update
+
+# নতুন web ভার্সন (শুধু HTML/JS/CSS বদল) ফোনে পৌঁছে দেওয়ার workflow।
+# APK আবার ইনস্টল করতে হয় না — অ্যাপ চালু হলে নিজে version.json দেখে
+# নতুন bundle ডাউনলোড করে, পরেরবার খুললে সেটা চলে।
+#
+# চালানো: Actions -> Release OTA web update -> Run workflow
+#   version: নতুন web ভার্সন, যেমন 1.0.1 (v ছাড়া)
+#   notes:   আপডেটে কী বদলেছে (ফোনে দেখানো হয় না, release-এ লেখা থাকে)
+#   min_native_version: এই web bundle-এর জন্য কমপক্ষে কোন native APK ভার্সন
+#     লাগবে — নতুন native ফিচার (নতুন প্লাগইন) লাগলে এটা বাড়াতে হয়।
+#
+# যা যা করে:
+#   1. OTA bundle zip বানায় (dist/rongin-motion-test-web-<version>.zip)
+#      + sha256 checksum সহ dist/version.json
+#   2. GitHub Release v<version> বানিয়ে zip asset হিসেবে আপলোড করে
+#   3. version.json রেপো রুটে বসায় (GitHub Pages থেকে সার্ভ হয়)
+#   4. package.json / package-lock.json-এর version বাড়িয়ে কমিট করে —
+#      যাতে পরের APK বিল্ডে নতুন web ভার্সনটাই built-in থাকে, আর OTA
+#      ভুল করে পুরনো bundle-এ ফিরিয়ে না নেয়।
+#   কমিটে [skip ci] থাকে, তাই APK বিল্ড আবার চলে না।
+#
+# দরকার: repo-তে Pages চালু থাকতে হবে (Settings -> Pages -> main branch),
+# যাতে https://foysalahamad102-devappq.github.io/rongin-motion-test/version.json
+# খোলা যায়।
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'নতুন web ভার্সন (যেমন 1.0.1 — v ছাড়া)'
+        required: true
+        type: string
+      notes:
+        description: 'আপডেটে কী বদলেছে'
+        required: false
+        default: ''
+        type: string
+      min_native_version:
+        description: 'এই bundle-এর জন্য কমপক্ষে native APK ভার্সন'
+        required: false
+        default: '1.0.0'
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build OTA bundle
+        env:
+          RM_RELEASE_NOTES: ${{ inputs.notes }}
+          RM_MIN_NATIVE_VERSION: ${{ inputs.min_native_version }}
+        run: node scripts/build-ota-bundle.mjs ${{ inputs.version }}
+
+      - name: Create GitHub Release with bundle zip
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "v${{ inputs.version }}" \
+            "dist/rongin-motion-test-web-${{ inputs.version }}.zip" \
+            --title "v${{ inputs.version }}" \
+            --notes "${{ inputs.notes }}"
+
+      - name: Publish version.json + bump wrapper version
+        run: |
+          cp dist/version.json version.json
+          node -e "
+            const fs=require('fs');
+            const v='${{ inputs.version }}';
+            for (const f of ['package.json','package-lock.json']) {
+              const j=JSON.parse(fs.readFileSync(f,'utf8'));
+              j.version=v;
+              fs.writeFileSync(f, JSON.stringify(j,null,2)+'\n');
+            }
+          "
+          git config user.name 'github-actions[bot]'
+          git config user.email 'github-actions[bot]@users.noreply.github.com'
+          git add version.json package.json package-lock.json
+          git commit -m "[skip ci] Release web v${{ inputs.version }} (OTA)"
+          git push

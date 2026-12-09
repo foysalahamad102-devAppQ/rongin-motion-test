@@ -1,0 +1,38 @@
+name: Publish APK release
+# প্রথম APK-টা Release-এ তোলা — যাতে ফোনে সরাসরি ডাউনলোড করা যায়।
+# Actions artifact সরাসরি ডাউনলোড করতে লগইন লাগে; Release asset public, লগইন ছাড়াই ডাউনলোড হয়।
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: 'Actions run id whose APK artifact to publish'
+        required: true
+        default: ''
+      tag:
+        description: 'Release tag'
+        required: true
+        default: 'v1.0.0'
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+      - name: Download APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: rongin-motion-test-debug-apk
+          path: apk
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: List APK
+        run: ls -la apk/
+      - name: Create release with APK
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          APK=$(ls apk/*.apk | head -n 1)
+          echo "APK: $APK"
+          gh release create "${{ inputs.tag }}" "$APK" --title "রঙিন মোশন টেস্ট ${{ inputs.tag }}" --notes "রঙিন মোশন টেস্ট Android অ্যাপ — টেস্ট APK (debug)। ক্যাপশন ছন্দ ফিক্স পরীক্ষার জন্য। মূল অ্যাপ নয়। ভেতরে ইন-অ্যাপ অটো আপডেট (OTA) আছে, তাই পরের web আপডেটগুলো নিজে থেকেই আসবে।"

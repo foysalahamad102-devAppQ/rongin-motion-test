@@ -1,0 +1,72 @@
+name: Build debug APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          # Capacitor 9 CLI-র জন্য Node >= 24 লাগে — 20-এ "[fatal] The Capacitor CLI
+          # requires NodeJS >=24.0.0" দিয়ে বিল্ড ফেইল করে (বাংলা মোশনে শেখা)।
+          node-version: '24'
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          # Capacitor Android-এর জন্য Java 21 লাগে — 17-এ "invalid source release: 21"
+          # দিয়ে Gradle বিল্ড ফেইল করে (বাংলা মোশনে শেখা)।
+          java-version: '21'
+
+      # ডিপেন্ডেন্সি ইনস্টল — এটা ছাড়া `npx cap` চলে না (cap বাইনারি
+      # node_modules/.bin-এ থাকে; CI-তে node_modules থাকে না)।
+      # npm ci অবশ্যই যেকোনো `npx cap` ধাপের আগে।
+      - name: Install dependencies
+        run: npm ci
+
+      # মূল HTML -> প্যাচ করা www/index.html
+      # (claude শিম + Capacitor Export + Capgo auto-update চেক)
+      - name: Patch HTML for APK
+        run: node scripts/patch-apk-html.mjs
+
+      # নেটিভ প্রজেক্ট CI-তেই বানানো হয় — android/ রেপোতে কমিট করা হয় না
+      - name: Add Android platform
+        run: npx cap add android
+
+      - name: Sync web assets + plugins
+        run: npx cap sync android
+
+      # assets/icon.png + assets/splash.png থেকে সব সাইজের লঞ্চার আইকন
+      # আর splash drawable বানানো হয় (android/app/src/main/res/)।
+      - name: Generate icons + splash
+        run: npx @capacitor/assets generate
+
+      # মাইক রেকর্ডিং (getUserMedia) — cap add প্রতিবার নতুন manifest বানায়,
+      # তাই প্রত্যেক বিল্ডে আবার বসাতে হয়। idempotent: থাকলে আর বসায় না।
+      - name: Add RECORD_AUDIO permission
+        run: |
+          MANIFEST=android/app/src/main/AndroidManifest.xml
+          if ! grep -q 'android.permission.RECORD_AUDIO' "$MANIFEST"; then
+            if grep -q 'android.permission.INTERNET' "$MANIFEST"; then
+              sed -i '/android.permission.INTERNET/a\    <uses-permission android:name="android.permission.RECORD_AUDIO" \/>' "$MANIFEST"
+            else
+              sed -i 's|</manifest>|    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n</manifest>|' "$MANIFEST"
+            fi
+          fi
+          grep -q 'android.permission.RECORD_AUDIO' "$MANIFEST"
+
+      - name: Build debug APK
+        working-directory: android
+        run: ./gradlew assembleDebug
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rongin-motion-test-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
