@@ -1,0 +1,8 @@
+# generated — www/ is built by scripts/patch-apk-html.mjs
+www/
+node_modules/
+android/
+# generated — OTA bundle zip + version.json are built by scripts/build-ota-bundle.mjs
+dist/
+# generated — PWA icons from `capacitor-assets generate`
+icons/
