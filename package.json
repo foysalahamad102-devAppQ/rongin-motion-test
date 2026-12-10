@@ -4,6 +4,7 @@
     "@capacitor/core": "^9.1.1",
     "@capacitor/filesystem": "^9.0.0",
     "@capacitor/share": "^9.0.2",
+    "@capacitor-community/media": "^9.1.0",
     "@capgo/capacitor-updater": "^9.0.6"
   },
   "description": "Capacitor Android wrapper for the রঙিন মোশন single-file HTML video tool — with in-app auto-update (Capgo OTA) so the app never needs reinstalling for web-content updates",
