@@ -1,0 +1,21 @@
+name: Restore index
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Restore uploaded file as index.html
+        run: |
+          git show 2803a06:rongin-motion-test.html > index.html
+          test "$(stat -c%s index.html)" = "2645207"
+          git rm -q .github/workflows/restore-index.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.html
+          git commit -m "Rename rongin-motion-test.html to index.html"
+          git push
