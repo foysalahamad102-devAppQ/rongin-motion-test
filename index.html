@@ -7800,8 +7800,14 @@ async function elFindFemale(en){
 function err(code,m){const e=new Error(m);e.code=code;return e}
 async function http(url,opts){
   let r;try{r=await fetch(url,opts)}catch(e){throw err('net','ইন্টারনেট বা সংযোগে সমস্যা')}
-  if(r.status===401||r.status===403)throw err('auth','key ঠিক নেই বা অনুমতি নেই');
-  if(r.status===429||r.status===402)throw err('rate','limit/ক্রেডিট শেষ');
+  if(r.status===401||r.status===402||r.status===403||r.status===429){
+    let t='',st='',m='';try{t=await r.text();const j=JSON.parse(t),x=j.detail||j;st=String(x.status||x.code||'').toLowerCase();m=String(x.message||x.msg||'')}catch(_){}
+    const all=(st+' '+m).toLowerCase(),tail=(st?' ['+st+']':'')+(m?' — '+m.slice(0,110):'');
+    if(/quota|credit/.test(all))throw err('quota','ক্রেডিট সত্যিই শেষ ('+r.status+')'+tail);
+    if(r.status===402||/paid_plan|payment|subscription|library/.test(all))throw err('paid','এই ভয়েস/মডেল আপনার প্ল্যানে API দিয়ে চলে না ('+r.status+')'+tail);
+    if(r.status===429&&/concurrent|busy|too_many/.test(all))throw err('busy','একসাথে বেশি অনুরোধ (429)'+tail);
+    if(r.status===429)throw err('rate','অনুরোধের সীমা (429)'+tail);
+    throw err('auth','key ঠিক নেই বা অনুমতি নেই ('+r.status+')'+tail)}
   if(!r.ok){let d='';try{d=(await r.text()).slice(0,140)}catch(_){}throw err('http','ভয়েস তৈরি হয়নি ('+r.status+')'+(d?' — '+d:''))}
   return r.arrayBuffer()}
 const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
@@ -7810,6 +7816,10 @@ const sg=n=>(n>=0?'+':'')+n+'%';
    synth(en,voiceId,seg,tune) → {audio, speed: নিজে যে গতি বসাল, pitched: নিজে স্বর বসাল কি না}
    নতুন provider শুধু audio (ArrayBuffer) দিলেও আবেগ খাটে: বাকিটা অ্যাপ অডিওতে বসায়। */
 let elModelNow=null;
+const EL_SUBST={};
+async function elOwnVoice(en,g){ /* [নিজের-ভয়েস] ফ্রি প্ল্যানে Library ভয়েস না চললে আপনার অ্যাকাউন্টের নিজের ভয়েস (বাংলা-ভাষী আগে) */
+  const vs=await listVoices(en),mineG=vs.filter(v=>v.gender===g),a=mineG.length?mineG:vs;
+  const bn=a.filter(isBn);return((bn[0]||a[0])||{}).id||''}
 const EL_FALLBACK={eleven_v4:'eleven_v3',eleven_v3:'eleven_multilingual_v2'};
 const tagged=m=>m==='eleven_v3'||m==='eleven_v4';
 const ADAPTERS={
@@ -7822,6 +7832,7 @@ const ADAPTERS={
       output_format:{container:'wav',encoding:'pcm_s16le',sample_rate:24000},generation_config:gen})});
   return{audio:audio,speed:sp}},
  async elevenlabs(en,voiceId,seg,tune){
+   voiceId=EL_SUBST[voiceId]||voiceId;
   await elEnsure(en,voiceId);
   const model=elModelNow||cfg().elModel,tg=tagged(model),text=seg.tts||seg.text,sp=clamp(tune.req,.7,1.2);
   const body=tg?{text:(tune.tag?tune.tag+' ':'')+text,model_id:model,language_code:'bn',
@@ -7832,8 +7843,12 @@ const ADAPTERS={
   try{const audio=await http('https://api.elevenlabs.io/v1/text-to-speech/'+encodeURIComponent(voiceId)+'?output_format=mp3_44100_128',
       {method:'POST',headers:{'xi-api-key':en.key,'Content-Type':'application/json','Accept':'audio/mpeg'},body:JSON.stringify(body)});
     return{audio:audio,speed:tg?1:sp}}
-  catch(e){const next=EL_FALLBACK[model];
-    if(next&&e.code==='http'){elModelNow=next;
+  catch(e){
+    if(e.code==='paid'){const own=await elOwnVoice(en,seg.sp&&seg.sp.g);
+      if(own&&own!==voiceId){EL_SUBST[voiceId]=own;msg('⚠️ Library ভয়েস আপনার প্ল্যানে চলে না — অ্যাকাউন্টের নিজের ভয়েস দিয়ে চলছে');return ADAPTERS.elevenlabs(en,own,seg,tune)}}
+    if(e.code==='busy'&&(seg._busy=(seg._busy||0)+1)<=3){await new Promise(r=>setTimeout(r,2000*seg._busy));return ADAPTERS.elevenlabs(en,voiceId,seg,tune)}
+    const next=EL_FALLBACK[model];
+    if(next&&(e.code==='http'||e.code==='paid')){elModelNow=next;
       msg('⚠️ ElevenLabs '+model+' চলেনি ('+(e.message||'').slice(0,80)+') — '+next+' দিয়ে চেষ্টা করছি');
       return ADAPTERS.elevenlabs(en,voiceId,seg,tune)}
     throw e}},
