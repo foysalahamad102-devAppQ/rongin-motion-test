@@ -7179,7 +7179,7 @@ const BUILTIN={elevenlabs:{male:'j5PhP1QJv2DvlhRv3mEv',female:''},cartesia:{male
   azure:{male:'bn-BD-PradeepNeural',female:'bn-BD-NabanitaNeural'}};
 const BUILTIN_NAME={'j5PhP1QJv2DvlhRv3mEv':['Subhajit','Shubhajit','Shuvojit','Subhojit','Shubhojit']};
 function cfg(){try{const c=JSON.parse(LS.get('rm_v3','{}'));c.def=c.def||{};
-  c.emo=(typeof c.emo==='number')?c.emo:1.3;c.elModel=c.elModel||'eleven_v3';c.emo=clamp(c.emo,0,2);
+  c.emo=(typeof c.emo==='number')?c.emo:.7;c.elModel=c.elModel||'eleven_v3';c.emo=clamp(c.emo,0,2);
   c.tail=(typeof c.tail==='number')?c.tail:0.3;
   c.dirOn=c.dirOn===true; /* free-auto: AI ডিরেক্টর ডিফল্ট বন্ধ (আগে: c.dirOn!==false) */c.cartEmo=c.cartEmo===true;return c}
   catch(e){return{def:{},emo:1.3,elModel:'eleven_v3',tail:0.3,dirOn:false,cartEmo:false}}}
@@ -7358,7 +7358,7 @@ anxious|উদ্বিগ্ন|1.03|4|.9|.1|.2|.25|anxious|anxious|
 worried|চিন্তিত|.96|2|.9|.15|.25|.15|worried|anxious|চিন্তা,কী হবে
 timid|ভীরু|.94|5|.7|.2|.2|.3|timidly|insecure|
 shy|লাজুক|.93|4|.72|.2|.25|.1|shyly|insecure|লজ্জা
-hesitant|দ্বিধাগ্রস্ত|.85|1|.8|.3|.25|.1|hesitantly|hesitant|মানে,ইয়ে
+hesitant|দ্বিধাগ্রস্ত|.85|1|.8|.3|.25|.1|hesitantly|hesitant|ইয়ে
 stammering|তোতলানো ভয়|.88|6|.82|.25|.25|.55|stammering|scared|
 trembling|কম্পিত|.9|6|.8|.2|.3|.9|trembling voice|scared|কাঁপছি
 suspense|গা ছমছমে|.82|-4|.72|.4|.45|.15|ominous whisper|mysterious|হঠাৎ,অন্ধকারে
@@ -7690,7 +7690,7 @@ function detectEmotion(seg,project){
   const d=seg.dir;if(d&&EMO[d.emo])return{name:d.emo,level:LV[d.lv]||1,why:'director'};
   let name=emoId(seg.emoRaw)||classify(seg.emoRaw),why=name?'explicit':'';
   if(!name){name=freeFeel(seg);if(name)why='free'}
-  if(!name){name=wordEmo(seg.text)||(seg.sp.narrator?'':classify(seg.text));if(name)why='text'}
+  if(!name){name=seg.sp.narrator?'':(wordEmo(seg.text)||classify(seg.text));if(name)why='text'}
   if(!name&&!seg.sp.narrator&&/[?!]\s*[!?]|[!！]{2,}/.test(seg.text)){name='surprised';why='punct'}
   if(!name&&seg.sp.narrator&&project&&(project.type==='motion'||project.type==='ad')){name='advert';why='ad'}
   return{name:name||'neutral',level:name?clamp(levelOf(seg.emoRaw,seg.text),.7,1.5):1,why:why}}
@@ -7712,11 +7712,12 @@ function vtProfile(vt){const t=N(vt),r={speed:1,vol:1,pitch:0};
   if(/কাপা/.test(t))r.speed*=.96; /* বৃদ্ধের গতি AGE টেবিলেই আছে, এখানে দ্বিগুণ নয় */
   return r}
 function tuneOf(sp,emo,seg){
+  if(cfg().lockNarr!==false&&sp&&sp.narrator)return{emo:'neutral',bn:'স্বাভাবিক',k:0,speed:1,pitch:0,vol:1,trem:0,tag:'',cart:'',style:0,pre:0,post:.1}; /* [কণ্ঠ-লক] ভাষ্যকারের গতি/স্বর/ট্যাগ সব দৃশ্যে একই */
   const e=EMO[emo.name]||EMO.neutral,a=AGE[sp.age]||AGE.young,vp=vtProfile(sp.vt),d=(seg&&seg.dir&&emo.why==='director')?seg.dir:{};
   const k=cfg().emo*(emo.level||1),mix=(base,x)=>base+(x-base)*Math.min(k,1.6);
   const pace=clamp(+d.pace||1,.85,1.15),volW=({soft:.85,loud:1.2})[d.vol]||1;
   return{emo:e.id,bn:e.bn,k:k,
-    speed:clamp(+(a.sp*vp.speed*pace*mix(1,e.s)).toFixed(3),.65,1.4),
+    speed:clamp(+(a.sp*vp.speed*pace*mix(1,e.s)).toFixed(3),.85,1.15),
     pitch:clamp(Math.round(vp.pitch+e.p*k),-14,16),
     vol:clamp(+(vp.vol*volW*mix(1,e.v)).toFixed(2),.4,2),
     trem:clamp(e.tr*k,0,1),
@@ -7824,8 +7825,8 @@ const ADAPTERS={
   await elEnsure(en,voiceId);
   const model=elModelNow||cfg().elModel,tg=tagged(model),text=seg.tts||seg.text,sp=clamp(tune.req,.7,1.2);
   const body=tg?{text:(tune.tag?tune.tag+' ':'')+text,model_id:model,language_code:'bn',
-      voice_settings:{stability:model==='eleven_v3'?(tune.tag?0.0:0.5):(tune.tag?0.3:0.5),similarity_boost:0.75}}
-    :{text:text,model_id:model,voice_settings:{stability:tune.emo!=='neutral'?0.3:0.5,similarity_boost:0.75,
+      voice_settings:{stability:0.5,similarity_boost:0.75}}
+    :{text:text,model_id:model,voice_settings:{stability:0.5,similarity_boost:0.75,
       style:tune.style,use_speaker_boost:true,speed:+sp.toFixed(2)}};
   if(!tg){if(seg.prevText)body.previous_text=seg.prevText;if(seg.nextText)body.next_text=seg.nextText}
   try{const audio=await http('https://api.elevenlabs.io/v1/text-to-speech/'+encodeURIComponent(voiceId)+'?output_format=mp3_44100_128',
@@ -7964,7 +7965,7 @@ function padBuf(AC,b,pre,post){
   const o=AC.createBuffer(1,a+b.length+z,sr);o.getChannelData(0).set(b.getChannelData(0),a);return o}
 
 /* ---------- ৮খ) মূল কাজ ---------- */
-const CACHE=new Map();let busy=false;const bn_g={male:'পুরুষ',female:'নারী'},bn_a={child:'শিশু',teen:'কিশোর',old:'বৃদ্ধ',young:''};
+const PIN={en:null};const CACHE=new Map();let busy=false;const bn_g={male:'পুরুষ',female:'নারী'},bn_a={child:'শিশু',teen:'কিশোর',old:'বৃদ্ধ',young:''};
 async function run(){
   if(busy)return;
   const c={list:engines()};
@@ -7973,7 +7974,7 @@ async function run(){
   if(!scenes.length)return msg('আগে ভিডিও খুলুন');
   if(!scenes.some(s=>s.voiceText&&s.voiceText.trim()))return msg('কোনো দৃশ্যে voiceText নেই।');
   const btn=$id('aiVoiceBtn'),aus=$id('aus'),old=btn?btn.textContent:'';
-  busy=true;if(btn)btn.disabled=true;elModelNow=null;
+  busy=true;if(btn)btn.disabled=true;elModelNow=null;PIN.en=null;
   const AC=new(window.AudioContext||window.webkitAudioContext)(),COOL=(window.RM_VP2&&window.RM_VP2.COOL)||{};
   try{
     const jobs=scenes.map((sc,i)=>({sc:sc,i:i})).filter(j=>j.sc.voiceText&&j.sc.voiceText.trim());
@@ -7988,21 +7989,27 @@ async function run(){
       for(const seg of p.segs){
         const emo=seg.feel,tune=tuneOf(seg.sp,emo,seg);let got=null,last=null;
         for(const en of c.list){
-          const ck0=en.p+(en.key||'').slice(-4);if(COOL[ck0]>Date.now())continue;
+          const ck0=en.p+(en.key||'').slice(-4);if(PIN.en&&PIN.en!==en)continue;if(COOL[ck0]>Date.now()&&!PIN.en)continue;
           try{
             const as=await assignVoice(en,seg.sp,project);
             const label='🎙️ '+done+'/'+jobs.length+' · '+(seg.sp.narrator?'ভাষ্যকার':seg.sp.id)+' ('+bn_g[seg.sp.g]+(bn_a[seg.sp.age]?' '+bn_a[seg.sp.age]:'')+') · '+tune.bn+' · '+en.p;
             if(btn)btn.textContent=label;if(aus)aus.textContent=' '+label;
-            let b=await renderSeg(AC,en,as,seg,tune);
+            let b;for(let _t=0;;_t++){try{b=await renderSeg(AC,en,as,seg,tune);break}catch(e2){if(_t>=2||!(e2.code==='rate'||e2.code==='net'))throw e2;await new Promise(r=>setTimeout(r,1500*(_t+1)))}}
             b=padBuf(AC,b,tune.pre,tune.post);
-            got=b;break;
-          }catch(e){last=e;if(e.code==='auth'||e.code==='rate'||e.code==='net'||e.code==='voiceid')COOL[ck0]=Date.now()+3e5}}
-        if(!got)throw last||err('http','ভয়েস তৈরি হয়নি');
+            got=b;PIN.en=en;break;
+          }catch(e){last=e;if(e.code==='auth'||e.code==='rate'||e.code==='net'||e.code==='voiceid')if(!PIN.en)COOL[ck0]=Date.now()+3e5}}
+        if(!got)throw (PIN.en&&last)?err(last.code||'http',(last.message||'ভয়েস তৈরি হয়নি')+' — কণ্ঠ এক রাখতে অন্য provider-এ যাওয়া হয়নি। আবার চাপুন, বানানো অংশ আবার লাগবে না।'):(last||err('http','ভয়েস তৈরি হয়নি'));
         parts.push(got)}
       if(parts.length===1)bufs.set(p.job.i,parts[0]);
       else{const sr=AC.sampleRate,gap=Math.round(.18*sr),tot=parts.reduce((a,b)=>a+b.length,0)+gap*(parts.length-1);
         const j=AC.createBuffer(1,tot,sr),o=j.getChannelData(0);let q=0;
         parts.forEach(b=>{o.set(b.getChannelData(0),q);q+=b.length+gap});bufs.set(p.job.i,j)}}
+    /* [পেস-সমান] সব দৃশ্যের কথার গতি (বাংলা অক্ষর/সেকেন্ড) মাঝামাঝিতে আনা, বদল ±১২%-এর মধ্যে */
+    try{const bl=x=>String(x||'').replace(/\[[^\]]*\]/g,'').replace(/[^\u0985-\u09B9\u09DC-\u09DF]/g,'').length,inf=[];
+      scenes.forEach((sc,i)=>{const b=bufs.get(i);if(!b)return;const n=bl(sc.voiceText);if(n>=6&&b.duration>.3)inf.push({i:i,r:n/b.duration})});
+      if(inf.length>=3){const rs=inf.map(x=>x.r).sort((a,b)=>a-b),T=rs[rs.length>>1];
+        inf.forEach(x=>{const rate=clamp(T/x.r,.88,1.12);if(Math.abs(rate-1)>.04)bufs.set(x.i,stretch(AC,bufs.get(x.i),rate))})}
+    }catch(e){try{console.warn('[পেস-সমান]',e)}catch(_){}}
     const LEAD=.1,TAIL=cfg().tail;let t=0;const items=[],kbBnd=[0],kbVsp=[];
     scenes.forEach((sc,i)=>{const b=bufs.get(i),dur=+sc.dur||4;
       if(b){const minLen=Math.max(1.4,Math.min(.6*dur,2.4));
