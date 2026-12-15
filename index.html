@@ -9713,4 +9713,200 @@ window.RM_VL_CONN_FIX={synth:synth,key:keyFn,reset:clearDown,endpoint:URL};
 })();
 /* ===== [বিল্ট-ইন সংযোগ ফিক্স] END ===== */
 </script>
+
+<script>
+/* ===== [বিল্ট-ইন লম্বা-স্ক্রিপ্ট ফিক্স] START =====
+   সার্ভারের key-ছাড়া ঠিকানা একবারে সর্বোচ্চ ৫০০ অক্ষর নেয়, কিন্তু পুরো
+   স্ক্রিপ্টের ভয়েস একবারে তার চেয়ে অনেক লম্বা লেখা পাঠায় — ফোনে তখন
+   "সংযোগ হয়নি" ধরনের বার্তা আসত। এই ব্লক লেখাকে বাক্য ধরে ছোট ছোট
+   অংশে (<=৪২০ অক্ষর) ভাগ করে একে একে আনে, প্রতিটি MP3 ডিকোড করে
+   একটানা একটা WAV বানিয়ে ফেরত দেয় (ডাকার জায়গা আগের মতোই
+   ArrayBuffer ডিকোড করে)। চালু হওয়ার আগের পুরোনো down-mark মুছে
+   দেওয়া হয়। নিজের key থাকলে আগের পথই চলবে। পুরোনো কোড অক্ষত,
+   কোনো key এখানে নেই। */
+(function(){
+try{
+if(window.RM_VL_CHUNK_FIX)return;
+var DEF=(window.RM_VOICELAB&&window.RM_VOICELAB.DEF)||'vp_bn_1794905577684_a81f8b';
+var URL='https://voeicelab-ai.onrender.com/api/app/tts';
+var DOWN_KEY='rm_vl_builtin_down_until_v2';
+try{sessionStorage.removeItem('rm_vl_builtin_down_until')}catch(e){}
+function downUntil(){try{return +sessionStorage.getItem(DOWN_KEY)||0}catch(e){return 0}}
+function markDown(){try{sessionStorage.setItem(DOWN_KEY,String(Date.now()+2*60*1000))}catch(e){}}
+function clearDown(){try{sessionStorage.removeItem(DOWN_KEY);sessionStorage.removeItem('rm_vl_builtin_down_until')}catch(e){}}
+function realKey(en){
+  var k=en&&en.key?String(en.key).trim():'';
+  if(k&&k!=='__builtin__')return k;
+  try{k=(localStorage.getItem('rm_vp_voicelab_key')||'').trim()}catch(e){k=''}
+  return k||'';
+}
+function listHasVL(){
+  try{var c=JSON.parse(localStorage.getItem('rm_vp2')||'{}');
+    return (c.list||[]).some(function(en){return en.p==='voicelab'&&(en.key||'').trim()});
+  }catch(e){return false}}
+function keyFn(){
+  if(listHasVL())return '';
+  if(realKey(null))return realKey(null);
+  if(downUntil()>Date.now())return '';
+  return '__builtin__';
+}
+function sleep(ms){return new Promise(function(r){setTimeout(r,ms)})}
+function chunkText(text,max){
+  max=max||420;
+  var t=String(text||'').replace(/\s+/g,' ').trim();
+  if(!t)return [];
+  if(t.length<=max)return [t];
+  var parts=t.match(/[^।.!?\n]+[।.!?]+["'”’)]*\s*|[^।.!?\n]+$/g)||[t];
+  var out=[],cur='';
+  function pushCur(){if(cur.trim())out.push(cur.trim());cur=''}
+  function addLong(piece){
+    piece=piece.trim();
+    while(piece.length>max){
+      var cut=piece.lastIndexOf(' ',max);
+      if(cut<max*0.4)cut=piece.lastIndexOf(',',max);
+      if(cut<max*0.4)cut=max;
+      out.push(piece.slice(0,cut).trim());
+      piece=piece.slice(cut).trim();
+    }
+    if(piece)cur=piece;
+  }
+  parts.forEach(function(part){
+    part=part.trim();if(!part)return;
+    if(part.length>max){pushCur();addLong(part);return}
+    if(cur&&cur.length+1+part.length>max)pushCur();
+    cur=cur?cur+' '+part:part;
+  });
+  pushCur();
+  return out.filter(Boolean);
+}
+var hits=[];
+async function pace(){
+  var now=Date.now();
+  hits=hits.filter(function(t){return now-t<60000});
+  if(hits.length>=9){
+    var wait=60000-(now-hits[0])+500;
+    if(wait>0)await sleep(wait);
+    now=Date.now();hits=hits.filter(function(t){return now-t<60000});
+  }
+  hits.push(Date.now());
+}
+async function post(body,simple){
+  var ctl=('AbortController' in window)?new AbortController():null;
+  var tm=ctl?setTimeout(function(){try{ctl.abort()}catch(e){}},120000):0;
+  try{
+    return await fetch(URL,{method:'POST',
+      headers:simple?{'Content-Type':'text/plain;charset=UTF-8'}
+                     :{'Content-Type':'application/json','Accept':'audio/mpeg,audio/wav,audio/*,application/json'},
+      body:body,signal:ctl?ctl.signal:undefined});
+  }finally{if(tm)clearTimeout(tm)}
+}
+async function audioFrom(r){
+  var ct=(r.headers.get('content-type')||'').toLowerCase();
+  if(ct.indexOf('application/json')<0)return r.arrayBuffer();
+  var j=await r.json();
+  var url=j.audioUrl||j.audio_url||j.url||j.mp3Url||j.wavUrl||
+    (j.result&&(j.result.wavUrl||j.result.mp3Url||j.result.audioUrl));
+  if(url){var a=await fetch(url);if(!a.ok)throw new Error('বিল্ট-ইন ভয়েসের অডিও আনা যায়নি');return a.arrayBuffer()}
+  var b64=j.audio||j.audioBase64||j.base64;
+  if(b64){var bin=atob(String(b64).replace(/^data:[^,]+,/,'')),u=new Uint8Array(bin.length);
+    for(var i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return u.buffer}
+  throw new Error('বিল্ট-ইন ভয়েসের উত্তর বোঝা যায়নি');
+}
+async function fetchChunk(text,vid,tune,depth){
+  var body=JSON.stringify({text:text,language:'bn',voice_id:vid||DEF,characterVoiceId:vid||DEF,
+    speed:tune&&tune.req?+Math.max(.6,Math.min(1.5,tune.req)).toFixed(2):1});
+  var lastErr=null;
+  for(var attempt=0;attempt<4;attempt++){
+    var r=null;
+    await pace();
+    try{r=await post(body,false)}
+    catch(e){
+      try{r=await post(body,true)}catch(e2){lastErr=e2}
+    }
+    if(r){
+      if(r.ok){clearDown();return audioFrom(r)}
+      if(r.status===400&&text.length>120&&(depth||0)<3){
+        var half=chunkText(text,Math.max(120,Math.floor(text.length/2)));
+        if(half.length>1){
+          var bufs=[];
+          for(var i=0;i<half.length;i++)bufs.push(await fetchChunk(half[i],vid,tune,(depth||0)+1));
+          return joinAudio(bufs);
+        }
+      }
+      if(r.status===404||r.status===403){
+        markDown();
+        var x=new Error('বিল্ট-ইন ভয়েসে এখন সংযোগ হচ্ছে না — অন্য চালু provider দিয়ে চেষ্টা হচ্ছে');
+        x.code='net';throw x;
+      }
+      if(r.status===429){
+        if(attempt<3){await sleep(15000*(attempt+1));continue}
+        var x2=new Error('বিল্ট-ইন ভয়েসের সীমা শেষ, একটু পরে আবার চাপুন');x2.code='rate';throw x2;
+      }
+      if(r.status===502||r.status===503||r.status===504){
+        lastErr=new Error('সার্ভার জাগছে ('+r.status+')');
+      }else{
+        var d='';try{d=(await r.text()).slice(0,140)}catch(_){}
+        var x3=new Error('বিল্ট-ইন ভয়েস তৈরি হয়নি ('+r.status+')'+(d?' — '+d:''));x3.code='http';throw x3;
+      }
+    }
+    if(attempt<3)await sleep(4000*(attempt+1));
+  }
+  var xe=new Error('বিল্ট-ইন ভয়েসে সংযোগ হয়নি — সার্ভার সাড়া দিচ্ছে না, অন্য চালু provider দিয়ে চেষ্টা হচ্ছে');
+  xe.code='net';throw xe;
+}
+async function joinAudio(rawBufs){
+  var OAC=window.OfflineAudioContext||window.webkitOfflineAudioContext;
+  var AC=window.AudioContext||window.webkitAudioContext;
+  var ctx=OAC?new OAC(1,1,44100):new AC();
+  var bufs=[];
+  for(var i=0;i<rawBufs.length;i++)bufs.push(await ctx.decodeAudioData(rawBufs[i].slice(0)));
+  if(ctx.close&&!OAC){try{ctx.close()}catch(e){}}
+  var sr=bufs[0].sampleRate,gap=Math.round(sr*0.12),total=0;
+  bufs.forEach(function(b,i){total+=b.length+(i?gap:0)});
+  var mix=new Float32Array(total),q=0;
+  bufs.forEach(function(b,i){
+    if(i)q+=gap;
+    var ch0=b.getChannelData(0),ch1=b.numberOfChannels>1?b.getChannelData(1):ch0;
+    for(var j=0;j<b.length;j++)mix[q+j]=(ch0[j]+ch1[j])/2;
+    q+=b.length;
+  });
+  var wb=new ArrayBuffer(44+mix.length*2),v=new DataView(wb);
+  function w(o,t){for(var i2=0;i2<t.length;i2++)v.setUint8(o+i2,t.charCodeAt(i2))}
+  w(0,'RIFF');v.setUint32(4,36+mix.length*2,true);w(8,'WAVE');w(12,'fmt ');
+  v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+  v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);
+  v.setUint16(34,16,true);w(36,'data');v.setUint32(40,mix.length*2,true);
+  for(var k=0,o=44;k<mix.length;k++,o+=2){
+    var x=Math.max(-1,Math.min(1,mix[k]));
+    v.setInt16(o,x<0?x*0x8000:x*0x7fff,true);
+  }
+  return wb;
+}
+async function synth(text,vid,tune,en){
+  var k=realKey(en);
+  if(k){
+    if(window.RM_VOICELAB&&window.RM_VOICELAB.synth)
+      return window.RM_VOICELAB.synth(text,vid,tune,{key:k});
+    var e0=new Error('বিল্ট-ইন ভয়েস provider পাওয়া যায়নি');e0.code='http';throw e0;
+  }
+  var chunks=chunkText(text,420);
+  if(!chunks.length)throw new Error('ভয়েসের লেখা খালি');
+  if(chunks.length===1)return fetchChunk(chunks[0],vid,tune,0);
+  var raw=[];
+  for(var i=0;i<chunks.length;i++)raw.push(await fetchChunk(chunks[i],vid,tune,0));
+  return joinAudio(raw);
+}
+function register(){
+  if(window.RM_FEEL&&window.RM_FEEL.addProvider){
+    window.RM_FEEL.addProvider({id:'voicelab',name:'বিল্ট-ইন ভয়েস',synth:synth,key:keyFn,
+      voices:{male:DEF,female:DEF}});
+    return true}
+  return false}
+register();
+var tries=0,iv=setInterval(function(){if(register()||++tries>20)clearInterval(iv)},500);
+window.RM_VL_CHUNK_FIX={synth:synth,key:keyFn,reset:clearDown,chunkText:chunkText,joinAudio:joinAudio,endpoint:URL};
+}catch(e){try{console.warn('[বিল্ট-ইন লম্বা-স্ক্রিপ্ট ফিক্স]',e)}catch(_){}}
+})();
+/* ===== [বিল্ট-ইন লম্বা-স্ক্রিপ্ট ফিক্স] END ===== */
+</script>
 </body></html>
