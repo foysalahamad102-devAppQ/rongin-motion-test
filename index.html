@@ -9600,4 +9600,117 @@ var tries=0;var iv=setInterval(function(){if(build()||++tries>40)clearInterval(i
 })();
 /* ===== [প্রোভাইডার অন/অফ] END ===== */
 </script>
+
+<script>
+/* ===== [বিল্ট-ইন সংযোগ ফিক্স] START =====
+   "বিল্ট-ইন ভয়েসে সংযোগ হয়নি" কমাতে: সার্ভার ঘুম থেকে উঠতে দেরি/502-503
+   হলে অপেক্ষা করে আবার চেষ্টা; CORS preflight আটকালে simple request;
+   key-ছাড়া ঠিকানা সার্ভারে না থাকলে এই সেশনে ১০ মিনিট বিল্ট-ইন বাদ,
+   যাতে অন্য চালু provider দিয়ে ভয়েস হয়ে যায়। কোনো key এখানে নেই —
+   নিজের key থাকলে আগের পথই চলবে। পুরোনো কোড অক্ষত। */
+(function(){
+try{
+if(window.RM_VL_CONN_FIX)return;
+var DEF=(window.RM_VOICELAB&&window.RM_VOICELAB.DEF)||'vp_bn_1794905577684_a81f8b';
+var URL='https://voeicelab-ai.onrender.com/api/app/tts';
+var DOWN_KEY='rm_vl_builtin_down_until';
+function downUntil(){try{return +sessionStorage.getItem(DOWN_KEY)||0}catch(e){return 0}}
+function markDown(){try{sessionStorage.setItem(DOWN_KEY,String(Date.now()+10*60*1000))}catch(e){}}
+function clearDown(){try{sessionStorage.removeItem(DOWN_KEY)}catch(e){}}
+function realKey(en){
+  var k=en&&en.key?String(en.key).trim():'';
+  if(k&&k!=='__builtin__')return k;
+  try{k=(localStorage.getItem('rm_vp_voicelab_key')||'').trim()}catch(e){k=''}
+  return k||'';
+}
+function listHasVL(){
+  try{var c=JSON.parse(localStorage.getItem('rm_vp2')||'{}');
+    return (c.list||[]).some(function(en){return en.p==='voicelab'&&(en.key||'').trim()});
+  }catch(e){return false}}
+function keyFn(){
+  if(listHasVL())return '';
+  if(realKey(null))return realKey(null);
+  if(downUntil()>Date.now())return ''; /* ঠিকানা নেই জানা: এই সেশনে বাদ */
+  return '__builtin__';
+}
+function sleep(ms){return new Promise(function(r){setTimeout(r,ms)})}
+async function post(body,simple){
+  var ctl=('AbortController' in window)?new AbortController():null;
+  var tm=ctl?setTimeout(function(){try{ctl.abort()}catch(e){}},120000):0;
+  try{
+    return await fetch(URL,{method:'POST',
+      headers:simple?{'Content-Type':'text/plain;charset=UTF-8'}
+                     :{'Content-Type':'application/json','Accept':'audio/mpeg,audio/wav,audio/*,application/json'},
+      body:body,signal:ctl?ctl.signal:undefined});
+  }finally{if(tm)clearTimeout(tm)}
+}
+async function audioFrom(r){
+  var ct=(r.headers.get('content-type')||'').toLowerCase();
+  if(ct.indexOf('application/json')<0)return r.arrayBuffer();
+  var j=await r.json();
+  var url=j.audioUrl||j.audio_url||j.url||j.mp3Url||j.wavUrl||
+    (j.result&&(j.result.wavUrl||j.result.mp3Url||j.result.audioUrl));
+  if(url){var a=await fetch(url);if(!a.ok)throw new Error('বিল্ট-ইন ভয়েসের অডিও আনা যায়নি');return a.arrayBuffer()}
+  var b64=j.audio||j.audioBase64||j.base64;
+  if(b64){var bin=atob(String(b64).replace(/^data:[^,]+,/,'')),u=new Uint8Array(bin.length);
+    for(var i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return u.buffer}
+  throw new Error('বিল্ট-ইন ভয়েসের উত্তর বোঝা যায়নি');
+}
+async function synth(text,vid,tune,en){
+  var k=realKey(en);
+  if(k){ /* নিজের key: আগের পথ হুবহু */
+    if(window.RM_VOICELAB&&window.RM_VOICELAB.synth)
+      return window.RM_VOICELAB.synth(text,vid,tune,{key:k});
+    var e0=new Error('বিল্ট-ইন ভয়েস provider পাওয়া যায়নি');e0.code='http';throw e0;
+  }
+  var body=JSON.stringify({text:text,language:'bn',voice_id:vid||DEF,characterVoiceId:vid||DEF,
+    speed:tune&&tune.req?+Math.max(.6,Math.min(1.5,tune.req)).toFixed(2):1});
+  var lastErr=null;
+  for(var attempt=0;attempt<3;attempt++){
+    var r=null;
+    try{r=await post(body,false)}
+    catch(e){ /* নেট/CORS: simple request দিয়ে একবার */
+      try{r=await post(body,true)}catch(e2){lastErr=e2}
+    }
+    if(r){
+      if(r.ok){clearDown();return audioFrom(r)}
+      if(r.status===404||r.status===403){
+        markDown();
+        var x=new Error('বিল্ট-ইন ভয়েসের সার্ভার-ঠিকানা এখনো চালু হয়নি — অন্য চালু provider দিয়ে চেষ্টা হচ্ছে, নয়তো সেটিংসে নিজের key বসান');
+        x.code='net';throw x;
+      }
+      if(r.status===429){
+        var x2=new Error('বিল্ট-ইন ভয়েসের সীমা শেষ, একটু পরে আবার চাপুন');x2.code='rate';throw x2;
+      }
+      if(r.status===502||r.status===503||r.status===504){
+        lastErr=new Error('সার্ভার জাগছে ('+r.status+')');
+      }else{
+        var d='';try{d=(await r.text()).slice(0,140)}catch(_){}
+        var x3=new Error('বিল্ট-ইন ভয়েস তৈরি হয়নি ('+r.status+')'+(d?' — '+d:''));x3.code='http';throw x3;
+      }
+    }
+    if(attempt<2)await sleep(4000*(attempt+1)); /* Render ঘুম থেকে ওঠার সময় */
+  }
+  var xe=new Error('বিল্ট-ইন ভয়েসে সংযোগ হয়নি — সার্ভার সাড়া দিচ্ছে না, অন্য চালু provider দিয়ে চেষ্টা হচ্ছে');
+  xe.code='net';throw xe;
+}
+function register(){
+  if(window.RM_FEEL&&window.RM_FEEL.addProvider){
+    window.RM_FEEL.addProvider({id:'voicelab',name:'বিল্ট-ইন ভয়েস',synth:synth,key:keyFn,
+      voices:{male:DEF,female:DEF}});
+    return true}
+  return false}
+register();
+var tries=0,iv=setInterval(function(){if(register()||++tries>20)clearInterval(iv)},500);
+/* নোটের লেখা সত্যি অবস্থা অনুযায়ী */
+function note(){
+  var n=document.getElementById('rmVlBuiltinNote');if(!n)return false;
+  n.textContent='✔ বিল্ট-ইন ভয়েস চালু আছে — সার্ভারের ঠিকানা সাড়া না দিলে অন্য চালু provider দিয়ে হবে। নিজের key বসালে সেটাই চলবে।';
+  return true}
+if(!note()){var n2=0,t2=setInterval(function(){if(note()||++n2>20)clearInterval(t2)},500)}
+window.RM_VL_CONN_FIX={synth:synth,key:keyFn,reset:clearDown,endpoint:URL};
+}catch(e){try{console.warn('[বিল্ট-ইন সংযোগ ফিক্স]',e)}catch(_){}}
+})();
+/* ===== [বিল্ট-ইন সংযোগ ফিক্স] END ===== */
+</script>
 </body></html>
