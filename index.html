@@ -9342,4 +9342,105 @@ window.RM_AUTO_V6={prepare:prepare,autoPick:autoPick,finalNames:finalNames,injec
 })();
 /* ===== [অটো আবেগ v6] END ===== */
 </script>
+
+<script>
+/* ===== [VoiceLab built-in] START =====
+   সব ইউজারের জন্য VoiceLab ডিফল্ট চালু — key অ্যাপে বসানো নেই।
+   নিজের key থাকলে আগের পথ (/api/v1/tts + x-api-key);
+   key না থাকলে সার্ভারের key-ছাড়া ঠিকানা POST /api/app/tts
+   (key সার্ভারেই থাকে, সার্ভার সীমা বেঁধে অডিও ফেরত দেয়)।
+   পুরোনো কোড অক্ষত, শুধু provider আবার register করা হয়েছে। */
+(function(){
+try{
+var DEF=(window.RM_VOICELAB&&window.RM_VOICELAB.DEF)||'vp_bn_1794905577684_a81f8b';
+var origSynth=window.RM_VOICELAB&&window.RM_VOICELAB.synth;
+var origKey=window.RM_VOICELAB&&window.RM_VOICELAB.key;
+function listHasVL(){
+  try{var c=JSON.parse(localStorage.getItem('rm_vp2')||'{}');
+    return (c.list||[]).some(function(en){return en.p==='voicelab'&&(en.key||'').trim()});
+  }catch(e){return false}}
+function realKey(en){
+  var k=en&&en.key?String(en.key).trim():'';
+  if(k&&k!=='__builtin__')return k;
+  try{k=(localStorage.getItem('rm_vp_voicelab_key')||'').trim()}catch(e){k=''}
+  return k||'';
+}
+/* engines() যাতে key ছাড়াও VoiceLab-কে তালিকায় রাখে: sentinel মান।
+   তালিকায় নিজের key-ওয়ালা VoiceLab থাকলে duplicate আটকাতে খালি। */
+function keyFn(){
+  if(listHasVL())return '';
+  var k='';try{k=origKey?origKey():''}catch(e){}
+  return k||'__builtin__';
+}
+async function audioFrom(r){
+  var ct=(r.headers.get('content-type')||'').toLowerCase();
+  if(ct.indexOf('application/json')<0)return r.arrayBuffer();
+  var j=await r.json();
+  var url=j.audioUrl||j.audio_url||j.url||j.mp3Url||j.wavUrl||
+    (j.result&&(j.result.wavUrl||j.result.mp3Url||j.result.audioUrl));
+  if(url){var a=await fetch(url);if(!a.ok)throw new Error('VoiceLab অডিও আনা যায়নি');return a.arrayBuffer()}
+  var b64=j.audio||j.audioBase64||j.base64;
+  if(b64){var bin=atob(String(b64).replace(/^data:[^,]+,/,'')),u=new Uint8Array(bin.length);
+    for(var i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return u.buffer}
+  if(j.jobId){ /* সার্ভার async হলে: GET /api/app/tts/jobs/<id> ধরে অপেক্ষা */
+    for(var t=0;t<90;t++){
+      await new Promise(function(res){setTimeout(res,2000)});
+      var pr=await fetch('https://voeicelab-ai.onrender.com/api/app/tts/jobs/'+encodeURIComponent(j.jobId),
+        {headers:{'Accept':'audio/mpeg,audio/wav,audio/*,application/json'}});
+      if(pr.status===202)continue;
+      if(!pr.ok)break;
+      var pct=(pr.headers.get('content-type')||'').toLowerCase();
+      if(pct.indexOf('application/json')<0)return pr.arrayBuffer();
+      var pj=await pr.clone().json().catch(function(){return{}});
+      if(pj.status==='pending'||pj.status==='running'||pj.status==='queued')continue;
+      return audioFrom(pr);
+    }
+    throw new Error('VoiceLab ভয়েস তৈরি হতে দেরি হচ্ছে, আবার চাপুন');
+  }
+  throw new Error('VoiceLab উত্তর বোঝা যায়নি');
+}
+async function synth(text,vid,tune,en){
+  var k=realKey(en);
+  if(k){ /* নিজের key: আগের পথ হুবহু */
+    if(origSynth)return origSynth(text,vid,tune,{key:k});
+    var e0=new Error('VoiceLab provider পাওয়া যায়নি');e0.code='http';throw e0;
+  }
+  /* built-in: key ছাড়া সার্ভারের ঠিকানা, কোনো key header যাবে না */
+  var r;
+  try{r=await fetch('https://voeicelab-ai.onrender.com/api/app/tts',{method:'POST',
+    headers:{'Content-Type':'application/json','Accept':'audio/mpeg,audio/wav,audio/*,application/json'},
+    body:JSON.stringify({text:text,language:'bn',voice_id:vid||DEF,characterVoiceId:vid||DEF,
+      speed:tune&&tune.req?+Math.max(.6,Math.min(1.5,tune.req)).toFixed(2):1})})}
+  catch(e){var x=new Error('VoiceLab-এ সংযোগ হয়নি, ইন্টারনেট দেখুন');x.code='net';throw x}
+  if(!r.ok){
+    var d='';try{d=(await r.text()).slice(0,140)}catch(_){}
+    var msg=r.status===404?'VoiceLab built-in সার্ভার-ঠিকানা এখনো চালু হয়নি — সেটিংসে নিজের key বসালে এখনই চলবে'
+      :r.status===429?'VoiceLab-এর সীমা শেষ, একটু পরে আবার চাপুন'
+      :'VoiceLab ভয়েস তৈরি হয়নি ('+r.status+')'+(d?' — '+d:'');
+    var x2=new Error(msg);x2.code=(r.status===429?'rate':'http');throw x2;
+  }
+  return audioFrom(r);
+}
+function register(){
+  if(window.RM_FEEL&&window.RM_FEEL.addProvider){
+    window.RM_FEEL.addProvider({id:'voicelab',name:'VoiceLab',synth:synth,key:keyFn,
+      voices:{male:DEF,female:DEF}});
+    return true}
+  return false}
+register();
+var tries=0,iv=setInterval(function(){if(register()||++tries>20)clearInterval(iv)},500);
+/* সেটিংসে ছোট নোট: key না বসালেও VoiceLab চালু */
+function note(){
+  var list=document.getElementById('vp2List');
+  if(!list||document.getElementById('rmVlBuiltinNote'))return !!list;
+  var n=document.createElement('div');n.id='rmVlBuiltinNote';n.className='vp-note';
+  n.textContent='✔ VoiceLab built-in চালু আছে — key না বসালেও ভয়েস হবে। নিজের key বসালে সেটাই চলবে।';
+  list.parentNode.insertBefore(n,list.nextSibling);
+  return true}
+if(!note()){var n2=0,t2=setInterval(function(){if(note()||++n2>20)clearInterval(t2)},500)}
+window.RM_VOICELAB_BUILTIN={synth:synth,key:keyFn,endpoint:'https://voeicelab-ai.onrender.com/api/app/tts'};
+}catch(e){try{console.warn('[VoiceLab built-in]',e)}catch(_){}}
+})();
+/* ===== [VoiceLab built-in] END ===== */
+</script>
 </body></html>
