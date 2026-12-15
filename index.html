@@ -3586,9 +3586,9 @@ async function aiCall(P,m,q,onData,limit,reg){
  const arm=(ms,w)=>{clearTimeout(tm);tm=setTimeout(()=>{why=w;ac2.abort()},ms)},hard=setTimeout(()=>{why='সময়সীমা শেষ';ac2.abort()},Math.min(18e4,limit));
  let url,head={'Content-Type':'application/json'},body;
  if(d.t==='g'){url='https://generativelanguage.googleapis.com/v1beta/models/'+m+':streamGenerateContent?alt=sse';head['x-goog-api-key']=P.key;/*পুরনো: ':streamGenerateContent?alt=sse&key='+encodeURIComponent(P.key);*/body={contents:[{parts:[{text:q}]}],generationConfig:{temperature:0.7,maxOutputTokens:16000,responseMimeType:'application/json'}}/* [কোয়ালিটি-ফিক্স] পুরনো: body={contents:[{parts:[{text:q}]}]} */}
- else if(d.t==='a'){url='https://api.anthropic.com/v1/messages';head=AH(P.key);body={model:m,max_tokens:8000,stream:true,messages:[{role:'user',content:q}]}}
- else{url=(P.url||d.u).replace(/\/$/,'')+'/chat/completions';head.Authorization='Bearer '+P.key;body={model:m,stream:true,max_tokens:8000,temperature:0.7,messages:[{role:'user',content:q}]}/* [কোয়ালিটি-ফিক্স] পুরনো: body={model:m,stream:true,messages:[{role:'user',content:q}]} */}
- if(/api\.openai\.com/.test(url)){body.response_format={type:'json_object'};body.max_completion_tokens=8000;delete body.max_tokens;delete body.temperature}
+ else if(d.t==='a'){url='https://api.anthropic.com/v1/messages';head=AH(P.key);body={model:m,max_tokens:16000/* [JSON-ফিক্স] পুরনো max_tokens:8000 */,stream:true,messages:[{role:'user',content:q}]}}
+ else{url=(P.url||d.u).replace(/\/$/,'')+'/chat/completions';head.Authorization='Bearer '+P.key;body={model:m,stream:true,max_tokens:16000/* [JSON-ফিক্স] পুরনো max_tokens:8000 */,temperature:0.7,messages:[{role:'user',content:q}]}/* [কোয়ালিটি-ফিক্স] পুরনো: body={model:m,stream:true,messages:[{role:'user',content:q}]} */}
+ if(/api\.openai\.com/.test(url)){body.response_format={type:'json_object'};body.max_completion_tokens=16000;/* [JSON-ফিক্স] পুরনো max_completion_tokens=8000; */delete body.max_tokens;delete body.temperature}
  const text=j=>d.t==='g'?((j.candidates&&j.candidates[0].content&&j.candidates[0].content.parts)||[]).filter(x=>!x.thought).map(x=>x.text||'').join('')
   :d.t==='a'?((j.delta&&j.delta.text)||(Array.isArray(j.content)?j.content.map(x=>x.text||'').join(''):''))
   :((j.choices&&j.choices[0]&&(j.choices[0].delta||j.choices[0].message))||{}).content||'';
@@ -3613,7 +3613,13 @@ askAI=async function(q){
  const c=pcfg(),errs=[],t0=Date.now(),END=t0+24e4;let wl=null,label='',size=0,stop=false,abort=()=>{};
  try{wl=await navigator.wakeLock.request('screen')}catch{}
  const btn=document.createElement('button');btn.textContent='✖ JSON বানানো বাতিল';btn.style.cssText='position:fixed;right:12px;bottom:90px;z-index:99998';btn.onclick=()=>{stop=true;abort()};document.body.append(btn);
- const iv=setInterval(()=>{if(label)say(label+' · '+Math.round((Date.now()-t0)/1000)+' সে.'+(size?' · '+size+' অক্ষর':''))},3000);
+ /* [JSON-ফিক্স] পুরনো: const iv=setInterval(()=>{if(label)say(label+' · '+Math.round((Date.now()-t0)/1000)+' সে.'+(size?' · '+size+' অক্ষর':''))},3000); */
+ const EST_CHARS=9000; /* [JSON-ফিক্স] সাধারণ পূর্ণ ভিডিও-স্ক্রিপ্টের আনুমানিক অক্ষরসংখ্যা — আন্দাজ মাত্র */
+ const iv=setInterval(()=>{
+   if(!label)return;
+   const pct=size?Math.min(95,Math.round(size/EST_CHARS*100)):0;
+   say(label+' · '+Math.round((Date.now()-t0)/1000)+' সে.'+(size?' · আনুমানিক '+pct+'%':''))
+ },3000);
  const good=t=>{try{return Array.isArray(JSON.parse(clean(t)).scenes)}catch{return false}};
  try{
   let last='';try{last=localStorage.getItem('rmlast')||''}catch{}
