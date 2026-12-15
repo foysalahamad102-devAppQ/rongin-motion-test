@@ -8932,6 +8932,14 @@ if(typeof _fetch==='function'){
     catch(e){warn('অনুরোধ বদলানো গেল না — আগের মতোই যাচ্ছে',e)}
     return _fetch.call(this,url,opts)}}
 
+
+/* ---------- ৫) ElevenLabs সবসময় v4 (নিজে না বদলালে) ---------- */
+(function(){try{
+  var c={};try{c=JSON.parse(localStorage.getItem('rm_v3')||'{}')||{}}catch(_){c={}}
+  if(c.elModel!=='eleven_v4'){c.elModel='eleven_v4';localStorage.setItem('rm_v3',JSON.stringify(c))}
+  var s=$id('v3Model');if(s)s.value='eleven_v4';
+}catch(e){warn('v4 ডিফল্ট বসানো গেল না',e)}})();
+
 window.RM_SYNC_V4={chooseCuts:chooseCuts,voiceCut:voiceCutV4,capWordT:capWordTV4,refineVsp:refineVsp,calm:calm};
 })();
 /* ===== [সিঙ্ক+ভয়েস ফিক্স v4] END ===== */
