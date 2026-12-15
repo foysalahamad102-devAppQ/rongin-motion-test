@@ -9636,7 +9636,7 @@ function keyFn(){
 function sleep(ms){return new Promise(function(r){setTimeout(r,ms)})}
 async function post(body,simple){
   var ctl=('AbortController' in window)?new AbortController():null;
-  var tm=ctl?setTimeout(function(){try{ctl.abort()}catch(e){}},120000):0;
+  var tm=ctl?setTimeout(function(){try{ctl.abort()}catch(e){}},180000):0;
   try{
     return await fetch(URL,{method:'POST',
       headers:simple?{'Content-Type':'text/plain;charset=UTF-8'}
@@ -9792,7 +9792,7 @@ async function pace(){
 }
 async function post(body,simple){
   var ctl=('AbortController' in window)?new AbortController():null;
-  var tm=ctl?setTimeout(function(){try{ctl.abort()}catch(e){}},120000):0;
+  var tm=ctl?setTimeout(function(){try{ctl.abort()}catch(e){}},180000):0;
   try{
     return await fetch(URL,{method:'POST',
       headers:simple?{'Content-Type':'text/plain;charset=UTF-8'}
@@ -9889,11 +9889,14 @@ async function synth(text,vid,tune,en){
       return window.RM_VOICELAB.synth(text,vid,tune,{key:k});
     var e0=new Error('বিল্ট-ইন ভয়েস provider পাওয়া যায়নি');e0.code='http';throw e0;
   }
-  var chunks=chunkText(text,420);
+  var chunks=chunkText(text,240); /* ছোট অংশ: সার্ভার ধীর, একবারে বড় লেখায় সময়/সংযোগ ঝুঁকি */
   if(!chunks.length)throw new Error('ভয়েসের লেখা খালি');
   if(chunks.length===1)return fetchChunk(chunks[0],vid,tune,0);
-  var raw=[];
-  for(var i=0;i<chunks.length;i++)raw.push(await fetchChunk(chunks[i],vid,tune,0));
+  var raw=new Array(chunks.length),next=0;
+  async function worker(){
+    while(next<chunks.length){var i=next++;raw[i]=await fetchChunk(chunks[i],vid,tune,0)}
+  }
+  await Promise.all([worker(),worker(),worker()]); /* ৩টা একসাথে: মোট অপেক্ষা কম */
   return joinAudio(raw);
 }
 function register(){
