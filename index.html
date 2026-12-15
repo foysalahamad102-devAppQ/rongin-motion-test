@@ -119,6 +119,7 @@ summary,#splash{font-family:'RMModern','RMBangla','Hind Siliguri',system-ui,sans
 <details class="sopt" id="set-free"><summary>🆓 ফ্রি ফিচার (ঐচ্ছিক)</summary><div class="sbody">
 <label style="display:flex;gap:8px;align-items:flex-start;margin:6px 0"><input type="checkbox" id="rmFreeImg"><span><b>ফ্রি AI ছবির ব্যাকগ্রাউন্ড</b><br><small>চালু করলে দৃশ্যের পেছনে আসল AI ছবি আসবে (key লাগে না, ইন্টারনেট লাগবে)। বন্ধ থাকলে আগের আঁকা পটভূমি।</small></span></label>
 <label style="display:flex;gap:8px;align-items:flex-start;margin:6px 0"><input type="checkbox" id="rmFreeTts"><span><b>ফ্রি ব্রাউজার ভয়েস (শোনা)</b><br><small>চালু করলে Voice কার্ডে শোনার বাটন আসবে — ফোনের নিজের গলায় লেখা পড়ে শোনাবে।</small></span></label>
+<label style="display:flex;gap:8px;align-items:flex-start;margin:6px 0"><input type="checkbox" id="rmVoiceFull" checked><span><b>পুরো স্ক্রিপ্ট একসাথে AI ভয়েস</b><br><small>চালু থাকলে এক বক্তার পুরো লেখা একটানা বানাবে — শোনাতে স্বাভাবিক। বন্ধ করলে আগের মতো দৃশ্য ধরে ধরে। একাধিক বক্তা থাকলে নিজে আগের পথে যাবে।</small></span></label>
 <label style="display:flex;gap:8px;align-items:flex-start;margin:6px 0"><input type="checkbox" id="rmFreeUrl"><span><b>লিংক থেকে ভিডিও</b><br><small>চালু করলে স্টুডিওতে লিংক দেওয়ার বাক্স আসবে; লেখা টেনে আপনার provider দিয়েই JSON বানাবে।</small></span></label>
 </div></details>
 <details class="sopt" id="set-font"><summary>🔤 নিজের বাংলা ফন্ট</summary><div class="sbody">
@@ -8507,5 +8508,113 @@ if(urlGo)urlGo.addEventListener('click',async function(){
 window.rmFree={on:on,preload:preload,stopTts:stopTts};
 })();
 /* ===== [ফ্রি-ফিচার] END ===== */
+</script>
+
+<script>
+/* ===== [ভয়েস-কোয়ালিটি] পুরো স্ক্রিপ্ট একটানা AI ভয়েস (নিজের মোড়ক) =====
+   আগের per-scene পথ অক্ষত: টগল বন্ধ / একাধিক বক্তা / ফাঁকা দৃশ্য হলে সেটাই চলে।
+   এক বক্তা হলে পুরো লেখা ১টা (লম্বা হলে কয়েকটা বড়) কলে বানিয়ে
+   আগের আপলোড পথে পাঠায়, যেখানে voiceCut বিরতি শুনে দৃশ্যে ভাগ করে। */
+(function(){
+"use strict";
+var $id=function(i){return document.getElementById(i)};
+function fullOn(){try{return localStorage.getItem('rm_voice_full')!=='0'}catch(e){return true}}
+var box=$id('rmVoiceFull');
+if(box){box.checked=fullOn();
+  box.addEventListener('change',function(){
+    try{localStorage.setItem('rm_voice_full',box.checked?'1':'0')}catch(e){}});}
+
+function chunksOf(text,max){
+  var out=[],rest=text;
+  while(rest.length>max){
+    var cut=rest.lastIndexOf('।',max);
+    if(cut<max*.5)cut=rest.lastIndexOf(' ',max);
+    if(cut<max*.5)cut=max;
+    out.push(rest.slice(0,cut+1).trim()); rest=rest.slice(cut+1).trim();
+  }
+  if(rest)out.push(rest);
+  return out.filter(Boolean);
+}
+function wavBlob(bufs,sr){
+  var gap=Math.round(sr*.35),total=0;
+  bufs.forEach(function(b,i){total+=b.length+(i?gap:0)});
+  var out=new Float32Array(total),q=0;
+  bufs.forEach(function(b,i){if(i)q+=gap;out.set(b.getChannelData(0),q);q+=b.length});
+  var wb=new ArrayBuffer(44+out.length*2),v=new DataView(wb);
+  function w(o,t){for(var i=0;i<t.length;i++)v.setUint8(o+i,t.charCodeAt(i))}
+  w(0,'RIFF');v.setUint32(4,36+out.length*2,true);w(8,'WAVE');w(12,'fmt ');
+  v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+  v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);
+  v.setUint16(34,16,true);w(36,'data');v.setUint32(40,out.length*2,true);
+  for(var i=0,o=44;i<out.length;i++,o+=2){
+    var x=Math.max(-1,Math.min(1,out[i]));
+    v.setInt16(o,x<0?x*0x8000:x*0x7fff,true);
+  }
+  return new Blob([wb],{type:'audio/wav'});
+}
+var busy=false;
+async function runFull(orig){
+  var V=window.RM_V3, scenes=(typeof data!=='undefined'&&data&&data.scenes)||[];
+  if(!fullOn()||!V||!scenes.length)return orig();
+  if(scenes.some(function(s){return !String(s.voiceText||'').trim()}))return orig();
+  var speakers={},firstSeg=null;
+  try{
+    scenes.forEach(function(sc){
+      V.segmentsFor(sc,data).forEach(function(seg){
+        speakers[(seg.sp.id||'')+'|'+seg.sp.g+'|'+seg.sp.age]=seg.sp;
+        if(!firstSeg)firstSeg=seg;
+      });
+    });
+  }catch(e){return orig()}
+  var ids=Object.keys(speakers);
+  if(ids.length!==1||!firstSeg)return orig(); /* একাধিক বক্তা: আগের পথ */
+  var list=[];
+  try{list=(window.RM_VP2&&window.RM_VP2.migrate().list)||[]}catch(e){}
+  if(!list.length)return orig(); /* key নেই: আগের পথই বার্তা দেখাবে */
+  if(busy)return; busy=true;
+  var btn=$id('aiVoiceBtn'),aus=$id('aus'),old=btn?btn.textContent:'';
+  var AC=null;
+  try{
+    if(btn){btn.disabled=true;btn.textContent='⏳ পুরো ভয়েস বানাচ্ছি…'}
+    if(aus)aus.textContent=' পুরো স্ক্রিপ্ট একসাথে বানাচ্ছি…';
+    var full=scenes.map(function(s){return String(s.voiceText).trim()}).join('।   ');
+    var parts=chunksOf(full,2500);
+    var en=list[0],sp=speakers[ids[0]];
+    var as=await V.assignVoice(en,sp,data);
+    AC=new (window.AudioContext||window.webkitAudioContext)();
+    var bufs=[];
+    for(var i=0;i<parts.length;i++){
+      var seg={text:parts[i],tts:parts[i],sp:sp};
+      var tune=V.tuneOf(sp,{name:'neutral',level:1,why:''},seg);
+      bufs.push(await V.renderSeg(AC,en,as,seg,tune));
+      if(aus)aus.textContent=' পুরো ভয়েস '+(i+1)+'/'+parts.length+'…';
+    }
+    var file=new File([wavBlob(bufs,AC.sampleRate)],'ai-voice-full.wav',{type:'audio/wav'});
+    try{AC.close()}catch(e){} AC=null;
+    try{lastFile=file}catch(e){}
+    await $id('au').onchange({target:{files:[file]}}); /* voiceCut বিরতি ধরে ভাগ করবে */
+    say('✔ পুরো স্ক্রিপ্ট একসাথে ভয়েস বসেছে');
+  }catch(e){
+    if(aus)aus.textContent=' ভয়েস বানানো যায়নি — '+((e&&e.message)||'error');
+    say((e&&e.message)||'ভয়েস তৈরি হয়নি');
+  }finally{
+    busy=false;
+    if(AC)try{AC.close()}catch(e){}
+    if(btn){btn.disabled=false;btn.textContent=old||'🎙️ AI ভয়েস দিন'}
+  }
+}
+function wire(){
+  var b=$id('aiVoiceBtn'),V=window.RM_V3;
+  if(!b||!V||typeof V.run!=='function')return false;
+  if(b.dataset.rmVoiceFull)return true;
+  b.dataset.rmVoiceFull='1';
+  var orig=function(){return V.run()};
+  b.onclick=function(){runFull(orig)};
+  return true;
+}
+if(!wire()){var n=0,t=setInterval(function(){if(wire()||++n>20)clearInterval(t)},500)}
+window.rmVoiceFull={on:fullOn,chunksOf:chunksOf};
+})();
+/* ===== [ভয়েস-কোয়ালিটি] END ===== */
 </script>
 </body></html>
