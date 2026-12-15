@@ -6933,7 +6933,7 @@ function engines(){
   const c=window.RM_VP2&&window.RM_VP2.migrate?window.RM_VP2.migrate():{list:[]};
   const list=c.list.slice();
   EXTRA.forEach(p=>{const key=typeof p.key==='function'?p.key():'-';if(key)list.push({p:p.id,key:key,extra:p})});
-  return list}
+  return list.filter(en=>!window.RM_VP_ON||window.RM_VP_ON.isOn(en.p))} /* আগের: return list} */
 async function synth(en,voiceId,seg,tune){
   if(!voiceId)throw err('voiceid',en.p+'-এর ডিফল্ট ভয়েস ঠিক করা নেই (সেটিংস → 🎯 ডিফল্ট ভয়েস)');
   const a=ADAPTERS[en.p];if(!a)throw err('voiceid',en.p+' provider-এর অ্যাডাপ্টার নেই');
@@ -7887,7 +7887,7 @@ function engines(){
   const c=window.RM_VP2&&window.RM_VP2.migrate?window.RM_VP2.migrate():{list:[]};
   const list=c.list.slice();
   EXTRA.forEach(p=>{const key=typeof p.key==='function'?p.key():'-';if(key)list.push({p:p.id,key:key,extra:p})});
-  return list}
+  return list.filter(en=>!window.RM_VP_ON||window.RM_VP_ON.isOn(en.p))} /* আগের: return list} */
 async function synth(en,voiceId,seg,tune){
   if(!voiceId)throw err('voiceid',en.p+'-এর ডিফল্ট ভয়েস ঠিক করা নেই (সেটিংস → 🎯 ডিফল্ট ভয়েস)');
   const a=ADAPTERS[en.p];if(!a)throw err('voiceid',en.p+' provider-এর অ্যাডাপ্টার নেই');
@@ -9566,5 +9566,38 @@ window.RM_HIDE_VL_NAME={clean:cleanUI,showProvider:showProvider,names:NAMES};
 }catch(e){try{console.warn('[নাম লুকানো]',e)}catch(_){}}
 })();
 /* ===== [VoiceLab নাম লুকানো + provider দেখানো] END ===== */
+</script>
+<script>
+/* ===== [প্রোভাইডার অন/অফ] START =====
+   প্রতিটা ভয়েস provider আলাদা চালু/বন্ধ। বন্ধটা generation-এ বাদ (engines ফিল্টার)।
+   সংরক্ষণ: localStorage 'rm_vp_on'। কোনো key এখানে নেই। */
+(function(){
+"use strict";
+if(window.__rmVpOnOff)return; window.__rmVpOnOff=1;
+var $id=function(id){return document.getElementById(id)};
+var NAMES={voicelab:'🧠 AI ভয়েস (built-in)',cartesia:'Cartesia',elevenlabs:'ElevenLabs',azure:'Azure'};
+function onMap(){try{return JSON.parse(localStorage.getItem('rm_vp_on')||'{}')}catch(e){return{}}}
+function isOn(p){return onMap()[p]!==false}
+function setOn(p,v){var m=onMap();m[p]=!!v;try{localStorage.setItem('rm_vp_on',JSON.stringify(m))}catch(e){}}
+window.RM_VP_ON={isOn:isOn,setOn:setOn};
+function build(){
+  var col=$id('voiceProvCol');if(!col)return false;
+  if($id('vpOnOffBox'))return true;
+  var b=document.createElement('div');b.id='vpOnOffBox';
+  b.innerHTML='<div class="prov-title" style="margin-top:12px">🔌 কোন provider চালু থাকবে</div>'
+    +Object.keys(NAMES).map(function(p){
+      return '<label class="vp-lbl" style="display:flex;align-items:center;gap:8px">'
+        +'<input type="checkbox" data-vp-on="'+p+'" '+(isOn(p)?'checked':'')+'> '+NAMES[p]+'</label>';
+    }).join('');
+  col.appendChild(b);
+  b.querySelectorAll('[data-vp-on]').forEach(function(cb){
+    cb.addEventListener('change',function(){setOn(this.dataset.vpOn,this.checked)});
+  });
+  return true;
+}
+build();
+var tries=0;var iv=setInterval(function(){if(build()||++tries>40)clearInterval(iv)},500);
+})();
+/* ===== [প্রোভাইডার অন/অফ] END ===== */
 </script>
 </body></html>
