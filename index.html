@@ -8954,7 +8954,9 @@ window.RM_SYNC_V4={chooseCuts:chooseCuts,voiceCut:voiceCutV4,capWordT:capWordTV4
 try{
 const $id=id=>document.getElementById(id);
 const DEF='vp_bn_1794905577684_a81f8b';
-const key=()=>{try{return (localStorage.getItem('rm_vp_voicelab_key')||'').trim()}catch(e){return ''}};
+const key=()=>{try{const c=JSON.parse(localStorage.getItem('rm_vp2')||'{}');
+  if((c.list||[]).some(en=>en.p==='voicelab'))return '';
+  return (localStorage.getItem('rm_vp_voicelab_key')||'').trim()}catch(e){return ''}};
 const voiceId=()=>{try{return (localStorage.getItem('rm_vp_voicelab_voice')||'').trim()||DEF}catch(e){return DEF}};
 async function synth(text,vid,tune,en){
   const k=(en&&en.key)||key();
@@ -8979,29 +8981,14 @@ async function synth(text,vid,tune,en){
     throw new Error('VoiceLab উত্তর বোঝা যায়নি')}
   return r.arrayBuffer();
 }
-function buildUI(){
-  const col=$id('voiceProvCol');if(!col||$id('vpVoiceLabBox'))return;
-  const box=document.createElement('div');box.id='vpVoiceLabBox';box.className='vp2-card';
-  box.innerHTML='<div class="vp2-hd"><b>VoiceLab</b><small> · বাংলা ভয়েস · key লাগবে</small></div>'
-   +'<label class="vp-lbl">VoiceLab key</label>'
-   +'<input id="vpKeyVoiceLab" class="vp-in" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="key বসান">'
-   +'<label class="vp-lbl">VoiceLab ভয়েস ID</label>'
-   +'<input id="vpVoiceLabVoice" class="vp-in" type="text" autocomplete="off" autocapitalize="off" spellcheck="false">'
-   +'<div class="vp-note">key শুধু এই ফোনে থাকে। VoiceLab সাইটে লগইন করে API key বানিয়ে এখানে বসান।</div>';
-  col.appendChild(box);
-  const kEl=$id('vpKeyVoiceLab'),vEl=$id('vpVoiceLabVoice');
-  kEl.value=key();vEl.value=voiceId();
-  kEl.addEventListener('input',function(){try{localStorage.setItem('rm_vp_voicelab_key',kEl.value.trim())}catch(e){}});
-  vEl.addEventListener('input',function(){try{localStorage.setItem('rm_vp_voicelab_voice',vEl.value.trim())}catch(e){}});
-}
 function register(){
   if(window.RM_FEEL&&window.RM_FEEL.addProvider){
     window.RM_FEEL.addProvider({id:'voicelab',name:'VoiceLab',synth:synth,key:key,
       voices:{male:DEF,female:DEF}});
     return true}
   return false}
-buildUI();register();
-let tries=0;const iv=setInterval(function(){buildUI();if(register()||++tries>20)clearInterval(iv)},500);
+register();
+let tries=0;const iv=setInterval(function(){if(register()||++tries>20)clearInterval(iv)},500);
 window.RM_VOICELAB={synth:synth,key:key,voiceId:voiceId,DEF:DEF};
 }catch(e){try{console.warn('[VoiceLab]',e)}catch(_){}}
 })();
@@ -9142,5 +9129,82 @@ document.addEventListener('click',function(ev){
 window.RM_PACE_V5={wsola:wsola,paceFix:paceFix,targetV:targetV};
 })();
 /* ===== [গতি ফিক্স v5] END ===== */
+</script>
+
+<script>
+/* ===== [VoiceLab dropdown] START =====
+   VoiceLab আলাদা কার্ড নেই — শুধু বিদ্যমান provider dropdown-এ (Auto/Cartesia/
+   ElevenLabs/Azure-এর পাশে VoiceLab)। vl_live_ key অটো চেনে। যোগ হলে
+   rm_vp2 তালিকায় entry থাকে, AI ভয়েস পথে RM_VOICELAB.synth চলবে। */
+(function(){
+try{
+const $id=id=>document.getElementById(id);
+const msg=t=>{try{say(t)}catch(e){}};
+const DEF=(window.RM_VOICELAB&&window.RM_VOICELAB.DEF)||'vp_bn_1794905577684_a81f8b';
+const isVL=k=>/^vl_live_/i.test((k||'').trim());
+function cfg(){try{const c=JSON.parse(localStorage.getItem('rm_vp2')||'{}');c.list=Array.isArray(c.list)?c.list:[];return c}catch(e){return{list:[]}}}
+function save(c){try{localStorage.setItem('rm_vp2',JSON.stringify(c))}catch(e){}}
+function entry(key){return{p:'voicelab',key:key,region:'',
+  voices:[{id:DEF,name:'VoiceLab বাংলা (পুরুষ)',gender:'male',age:''},
+          {id:DEF,name:'VoiceLab বাংলা (নারী)',gender:'female',age:''}],
+  on:[DEF],map:{}}}
+function patchNames(){ /* vp2render-এর নাম-তালিকায় voicelab নেই বলে undefined আসে */
+  document.querySelectorAll('#vp2List .vp2-hd b').forEach(function(b){
+    if(/undefined/.test(b.textContent))b.textContent=b.textContent.replace('undefined','VoiceLab');});}
+function render(){if(window.RM_VP2&&window.RM_VP2.render)window.RM_VP2.render();patchNames()}
+function migrateOld(){ /* আগের আলাদা কার্ডে বসানো key থাকলে dropdown তালিকায় নিয়ে আসা */
+  try{const k=(localStorage.getItem('rm_vp_voicelab_key')||'').trim();if(!k)return;
+    const c=cfg();if(c.list.some(en=>en.p==='voicelab'&&en.key===k))return;
+    c.list.push(entry(k));save(c);render();
+  }catch(e){}}
+async function addVL(btn){
+  const keyEl=$id('vp2Key'),key=keyEl?keyEl.value.trim():'';
+  if(!key)return msg('আগে key বসান');
+  const old=btn.textContent;btn.disabled=true;btn.textContent='⏳ যাচাই হচ্ছে...';
+  let note='';
+  try{
+    try{const r=await fetch('https://voeicelab-ai.onrender.com/api/v1/voices',{headers:{'x-api-key':key}});
+      if(r.status===401||r.status===403){msg('VoiceLab-এর key ঠিক নেই বা অনুমতি নেই');return}
+      if(!r.ok)note=' (যাচাই করা যায়নি, তবু যোগ হয়েছে)';
+    }catch(e){note=' (যাচাই করা যায়নি, তবু যোগ হয়েছে)'}
+    const c=cfg();c.list=c.list.filter(x=>!(x.p==='voicelab'&&x.key===key));
+    c.list.push(entry(key));save(c);
+    try{localStorage.setItem('rm_vp_voicelab_key',key)}catch(e){}
+    if(keyEl)keyEl.value='';render();
+    msg('✔ VoiceLab যোগ হয়েছে'+note);
+  }finally{if(btn.isConnected){btn.disabled=false;btn.textContent=old}}
+}
+function build(){
+  const prov=$id('vp2Prov'),keyEl=$id('vp2Key');
+  if(!prov||!keyEl)return false;
+  if(!prov.querySelector('option[value="voicelab"]')){
+    const o=document.createElement('option');o.value='voicelab';o.textContent='VoiceLab';
+    prov.appendChild(o);}
+  if(!keyEl.dataset.vl){
+    keyEl.dataset.vl='1';
+    keyEl.addEventListener('input',function(){
+      if(isVL(keyEl.value)){
+        const st=$id('vp2St');if(st)st.textContent='চিনেছি: VoiceLab (ভুল হলে তালিকা থেকে বদলান)';
+        const rw=$id('vp2RegionWrap');if(rw)rw.style.display='none';}});
+  }
+  migrateOld();patchNames();
+  return true;
+}
+document.addEventListener('click',function(ev){
+  const btn=ev.target&&ev.target.closest?ev.target.closest('#vp2Add'):null;
+  if(!btn)return;
+  const prov=$id('vp2Prov'),keyEl=$id('vp2Key');
+  const p=prov?prov.value:'',key=keyEl?keyEl.value.trim():'';
+  if(p==='voicelab'||(p==='auto'&&isVL(key))){
+    ev.preventDefault();ev.stopPropagation();addVL(btn);}
+},true);
+const list=$id('vp2List');
+if(list)new MutationObserver(patchNames).observe(list,{childList:true});
+build();
+let tries=0;const iv=setInterval(function(){if(build()||++tries>20)clearInterval(iv)},500);
+window.RM_VOICELAB_DROPDOWN={isVL:isVL,add:addVL};
+}catch(e){try{console.warn('[VoiceLab dropdown]',e)}catch(_){}}
+})();
+/* ===== [VoiceLab dropdown] END ===== */
 </script>
 </body></html>
