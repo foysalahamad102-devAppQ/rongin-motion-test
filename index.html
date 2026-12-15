@@ -119,6 +119,7 @@ summary,#splash{font-family:'RMModern','RMBangla','Hind Siliguri',system-ui,sans
 <details class="sopt" id="set-free"><summary>🆓 ফ্রি ফিচার (ঐচ্ছিক)</summary><div class="sbody">
 <label style="display:flex;gap:8px;align-items:flex-start;margin:6px 0"><input type="checkbox" id="rmFreeImg"><span><b>ফ্রি AI ছবির ব্যাকগ্রাউন্ড</b><br><small>চালু করলে দৃশ্যের পেছনে আসল AI ছবি আসবে (key লাগে না, ইন্টারনেট লাগবে)। বন্ধ থাকলে আগের আঁকা পটভূমি।</small></span></label>
 <label style="display:flex;gap:8px;align-items:flex-start;margin:6px 0"><input type="checkbox" id="rmFreeTts"><span><b>ফ্রি ব্রাউজার ভয়েস (শোনা)</b><br><small>চালু করলে Voice কার্ডে শোনার বাটন আসবে — ফোনের নিজের গলায় লেখা পড়ে শোনাবে।</small></span></label>
+<label style="display:flex;gap:8px;align-items:flex-start;margin:6px 0"><input type="checkbox" id="rmFreeVoiceExp"><span><b>ফ্রি ভয়েস ভিডিওতে (এক্সপোর্টসহ)</b><br><small>চালু করলে Voice কার্ডে বাটন আসবে — ফ্রি বাংলা গলা অডিও ফাইল হয়ে বসবে, এক্সপোর্ট করা ভিডিওতেও শোনা যাবে। ইন্টারনেট লাগবে, key লাগে না।</small></span></label>
 <label style="display:flex;gap:8px;align-items:flex-start;margin:6px 0"><input type="checkbox" id="rmVoiceFull" checked><span><b>পুরো স্ক্রিপ্ট একসাথে AI ভয়েস</b><br><small>চালু থাকলে এক বক্তার পুরো লেখা একটানা বানাবে — শোনাতে স্বাভাবিক। বন্ধ করলে আগের মতো দৃশ্য ধরে ধরে। একাধিক বক্তা থাকলে নিজে আগের পথে যাবে।</small></span></label>
 <label style="display:flex;gap:8px;align-items:flex-start;margin:6px 0"><input type="checkbox" id="rmFreeUrl"><span><b>লিংক থেকে ভিডিও</b><br><small>চালু করলে স্টুডিওতে লিংক দেওয়ার বাক্স আসবে; লেখা টেনে আপনার provider দিয়েই JSON বানাবে।</small></span></label>
 </div></details>
@@ -200,6 +201,7 @@ document.addEventListener('keydown',function(e){if(e.key==='Escape'&&S.style.dis
 <textarea id="vt" placeholder="আপনার কথার লেখা (রেকর্ডের সময় নিজে লেখা আসতে পারে, না এলে নিজে লিখুন)" style="height:70px;font:14px 'RMModern','RMBangla','Hind Siliguri',sans-serif"></textarea>
 <button id="vgen">✨ এই কথা থেকে ভিডিও বানাও</button><br>
 <button class="s" id="rmFreeTtsBtn" style="display:none">🔊 ফ্রি ভয়েসে শুনুন</button><small id="rmFreeTtsSt"></small><br>
+<button class="s" id="rmFreeVoiceExpBtn" style="display:none">🆓 ফ্রি ভয়েস বানাও (ভিডিওতে যাবে)</button><small id="rmFreeVoiceExpSt"></small><br>
 
 <input type="file" id="au" accept="audio/*" style="margin-top:8px"><small id="aus"></small>
 <br><button id="ex">⬇ ভিডিও Export (নিজে সেভ হবে)</button><small id="exs"></small><div id="exw"><div id="exp" role="progressbar" aria-label="Export" aria-valuemin="0" aria-valuemax="100"><div id="exf"></div></div><small id="exn"></small></div><div id="exr"></div></div></div>
@@ -8616,5 +8618,119 @@ if(!wire()){var n=0,t=setInterval(function(){if(wire()||++n>20)clearInterval(t)}
 window.rmVoiceFull={on:fullOn,chunksOf:chunksOf};
 })();
 /* ===== [ভয়েস-কোয়ালিটি] END ===== */
+</script>
+
+<script>
+/* ===== [ফ্রি-ভয়েস-এক্সপোর্ট] ফ্রি বাংলা গলা অডিও ফাইল হয়ে আগের audio পথে বসে,
+   তাই এক্সপোর্ট করা ভিডিওতেও গলা থাকে। টগল বন্ধ = আগের মতোই। পুরোনো কোড ছোঁয়া হয়নি। */
+(function(){
+"use strict";
+var $id=function(i){return document.getElementById(i)};
+function on(){try{return localStorage.getItem('rm_free_voice_exp')==='1'}catch(e){return false}}
+function paint(){
+  var c=$id('rmFreeVoiceExp'),b=$id('rmFreeVoiceExpBtn');
+  if(c)c.checked=on(); if(b)b.style.display=on()?'':'none';
+}
+var box=$id('rmFreeVoiceExp');
+if(box)box.addEventListener('change',function(){
+  try{localStorage.setItem('rm_free_voice_exp',box.checked?'1':'0')}catch(e){}
+  paint();
+});
+paint();
+
+function pieces(text,max){
+  var out=[],rest=String(text||'').trim();
+  while(rest.length>max){
+    var cut=Math.max(rest.lastIndexOf('।',max),rest.lastIndexOf('!',max),rest.lastIndexOf('?',max));
+    if(cut<max*.45)cut=rest.lastIndexOf(' ',max);
+    if(cut<max*.45)cut=max-1;
+    out.push(rest.slice(0,cut+1).trim()); rest=rest.slice(cut+1).trim();
+  }
+  if(rest)out.push(rest);
+  return out.filter(Boolean);
+}
+async function chunkAudio(text){
+  var src='https://translate.google.com/translate_tts?ie=UTF-8&tl=bn&client=tw-ob&q='+encodeURIComponent(text);
+  var routes=[
+    'https://api.allorigins.win/raw?url='+encodeURIComponent(src),
+    'https://corsproxy.io/?url='+encodeURIComponent(src),
+    src
+  ];
+  for(var i=0;i<routes.length;i++){
+    try{
+      var r=await fetch(routes[i]);
+      if(!r.ok)continue;
+      var buf=await r.arrayBuffer();
+      if(buf.byteLength>800)return buf;
+    }catch(e){}
+  }
+  return null;
+}
+function wavFile(bufs,sr){
+  var gap=Math.round(sr*.45),total=0;
+  bufs.forEach(function(b,i){total+=b.length+(i?gap:0)});
+  var mix=new Float32Array(total),q=0;
+  bufs.forEach(function(b,i){
+    if(i)q+=gap;
+    var ch0=b.getChannelData(0),ch1=b.numberOfChannels>1?b.getChannelData(1):ch0;
+    for(var j=0;j<b.length;j++)mix[q+j]=(ch0[j]+ch1[j])/2;
+    q+=b.length;
+  });
+  var wb=new ArrayBuffer(44+mix.length*2),v=new DataView(wb);
+  function w(o,t){for(var i=0;i<t.length;i++)v.setUint8(o+i,t.charCodeAt(i))}
+  w(0,'RIFF');v.setUint32(4,36+mix.length*2,true);w(8,'WAVE');w(12,'fmt ');
+  v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+  v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);
+  v.setUint16(34,16,true);w(36,'data');v.setUint32(40,mix.length*2,true);
+  for(var i=0,o=44;i<mix.length;i++,o+=2){
+    var x=Math.max(-1,Math.min(1,mix[i]));
+    v.setInt16(o,x<0?x*0x8000:x*0x7fff,true);
+  }
+  return new File([new Blob([wb],{type:'audio/wav'})],'free-voice.wav',{type:'audio/wav'});
+}
+var busy=false;
+async function build(){
+  var btn=$id('rmFreeVoiceExpBtn'),st=$id('rmFreeVoiceExpSt');
+  if(busy)return;
+  var scenes=(typeof data!=='undefined'&&data&&data.scenes)||[];
+  var lines=scenes.map(function(s){return String(s.voiceText||'').trim()}).filter(Boolean);
+  if(!lines.length){
+    var vt=$id('vt'),t=vt?vt.value.trim():'';
+    if(t)lines=[t];
+  }
+  if(!lines.length){say('আগে ভিডিও খুলুন বা কথা লিখুন');return}
+  var jobs=[];
+  lines.forEach(function(line){pieces(line,180).forEach(function(p){jobs.push(p)})});
+  busy=true; if(btn)btn.disabled=true;
+  var AC=null;
+  try{
+    AC=new (window.AudioContext||window.webkitAudioContext)();
+    var bufs=[];
+    for(var i=0;i<jobs.length;i++){
+      if(st)st.textContent=' ফ্রি ভয়েস বানাচ্ছি… '+(i+1)+'/'+jobs.length;
+      var raw=await chunkAudio(jobs[i]);
+      if(!raw)throw new Error('ফ্রি ভয়েস সার্ভার এখন সাড়া দিচ্ছে না — একটু পরে আবার চেষ্টা করুন, বা নিজের অডিও আপলোড করুন');
+      bufs.push(await AC.decodeAudioData(raw.slice(0)));
+      await new Promise(function(r){setTimeout(r,200)});
+    }
+    var file=wavFile(bufs,AC.sampleRate);
+    try{AC.close()}catch(e){} AC=null;
+    try{lastFile=file}catch(e){}
+    await $id('au').onchange({target:{files:[file]}});
+    if(st)st.textContent=' ✓ ফ্রি ভয়েস বসেছে — এক্সপোর্টেও গলা থাকবে';
+    say('✓ ফ্রি ভয়েস বসেছে, এক্সপোর্টেও থাকবে');
+  }catch(e){
+    if(st)st.textContent=' '+(e&&e.message?e.message:'ফ্রি ভয়েস বানানো যায়নি');
+    say((e&&e.message)||'ফ্রি ভয়েস বানানো যায়নি');
+  }finally{
+    busy=false; if(btn)btn.disabled=false;
+    if(AC)try{AC.close()}catch(e){}
+  }
+}
+var btn=$id('rmFreeVoiceExpBtn');
+if(btn)btn.addEventListener('click',build);
+window.rmFreeVoiceExp={on:on,pieces:pieces,build:build};
+})();
+/* ===== [ফ্রি-ভয়েস-এক্সপোর্ট] END ===== */
 </script>
 </body></html>
