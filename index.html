@@ -116,6 +116,11 @@ summary,#splash{font-family:'RMModern','RMBangla','Hind Siliguri',system-ui,sans
 <div id="pvl" style="margin-top:10px"></div>
 <label><input type="checkbox" id="pcl" checked> সবশেষে Claude (এই পেজের ভেতরে) ব্যবহার করুন</label>
 <p><small>key শুধু এই ডিভাইসের ব্রাউজারে থাকে। বাইরের provider ডাকা claude.ai-তে খোলা পেজে ব্লক — ইনস্টল/হোস্ট করা অ্যাপে চলবে।</small></p></div></details>
+<details class="sopt" id="set-free"><summary>🆓 ফ্রি ফিচার (ঐচ্ছিক)</summary><div class="sbody">
+<label style="display:flex;gap:8px;align-items:flex-start;margin:6px 0"><input type="checkbox" id="rmFreeImg"><span><b>ফ্রি AI ছবির ব্যাকগ্রাউন্ড</b><br><small>চালু করলে দৃশ্যের পেছনে আসল AI ছবি আসবে (key লাগে না, ইন্টারনেট লাগবে)। বন্ধ থাকলে আগের আঁকা পটভূমি।</small></span></label>
+<label style="display:flex;gap:8px;align-items:flex-start;margin:6px 0"><input type="checkbox" id="rmFreeTts"><span><b>ফ্রি ব্রাউজার ভয়েস (শোনা)</b><br><small>চালু করলে Voice কার্ডে শোনার বাটন আসবে — ফোনের নিজের গলায় লেখা পড়ে শোনাবে।</small></span></label>
+<label style="display:flex;gap:8px;align-items:flex-start;margin:6px 0"><input type="checkbox" id="rmFreeUrl"><span><b>লিংক থেকে ভিডিও</b><br><small>চালু করলে স্টুডিওতে লিংক দেওয়ার বাক্স আসবে; লেখা টেনে আপনার provider দিয়েই JSON বানাবে।</small></span></label>
+</div></details>
 <details class="sopt" id="set-font"><summary>🔤 নিজের বাংলা ফন্ট</summary><div class="sbody">
 <div id="ufBox" style="margin-top:10px">
   <div style="font-weight:700;margin-bottom:6px">🔤 নিজের বাংলা ফন্ট যোগ করুন</div>
@@ -159,6 +164,9 @@ document.addEventListener('keydown',function(e){if(e.key==='Escape'&&S.style.dis
 <details id="pdet" style="margin-top:8px"><summary><small>নিজে Claude অ্যাপে দিতে চাইলে এই prompt</small></summary>
 <textarea id="pr" readonly></textarea><button class="s" id="cp">Copy prompt</button><div style="font-size:12px;opacity:.75;margin-top:4px">এই prompt AI আগে ২-৩ প্রশ্ন করবে; সরাসরি পেতে ওপরের 'বানাও' বোতাম ব্যবহার করুন।</div></details></div>
 
+<div class="card" id="rmFreeUrlCard" style="display:none"><b>🔗 লিংক থেকে ভিডিও</b><br><small>খবর/লেখার লিংক দিন — লেখা পড়ে ভিডিওর JSON বানিয়ে খুলে দেবে।</small>
+<input type="url" id="rmFreeUrlIn" placeholder="https://..." style="margin-top:8px">
+<button id="rmFreeUrlGo">🔗 এই লিংক থেকে ভিডিও বানাও</button><small id="rmFreeUrlSt"></small></div>
 <div class="card"><b>২. JSON Paste করুন</b>
 <textarea id="js" placeholder='{"scenes":[...]}'></textarea>
 <button id="go">▶ ভিডিও খুলুন</button><button class="s" id="pastb">📋 Paste</button><button class="s" id="clr">🗑 Clear</button><button class="s" id="smp">নমুনা</button><br><small id="jst">Paste চাপলে কপি করা JSON বসে ভিডিও নিজে খুলবে। Clear চাপলে বাক্স ও খোলা ভিডিও দুটোই মুছে নতুন করে শুরু।</small></div>
@@ -190,6 +198,8 @@ document.addEventListener('keydown',function(e){if(e.key==='Escape'&&S.style.dis
 <button id="rec">🔴 এখনই রেকর্ড করুন</button> <small>নিজের গলা রেকর্ড করে সরাসরি ভিডিও</small>
 <textarea id="vt" placeholder="আপনার কথার লেখা (রেকর্ডের সময় নিজে লেখা আসতে পারে, না এলে নিজে লিখুন)" style="height:70px;font:14px 'RMModern','RMBangla','Hind Siliguri',sans-serif"></textarea>
 <button id="vgen">✨ এই কথা থেকে ভিডিও বানাও</button><br>
+<button class="s" id="rmFreeTtsBtn" style="display:none">🔊 ফ্রি ভয়েসে শুনুন</button><small id="rmFreeTtsSt"></small><br>
+
 <input type="file" id="au" accept="audio/*" style="margin-top:8px"><small id="aus"></small>
 <br><button id="ex">⬇ ভিডিও Export (নিজে সেভ হবে)</button><small id="exs"></small><div id="exw"><div id="exp" role="progressbar" aria-label="Export" aria-valuemin="0" aria-valuemax="100"><div id="exf"></div></div><small id="exn"></small></div><div id="exr"></div></div></div>
 <div id="t-look" class="tab" style="display:none"><b>✨ Look</b><small id="lks"> ভিডিও খোলা থাকলে চাপলেই বসে যাবে</small><div id="lg" class="g" style="margin-top:10px"></div><button id="lnew">এই Look দিয়ে নতুন ভিডিও →</button></div>
@@ -8303,5 +8313,199 @@ if(at){const box=document.createElement('div'),sel=document.createElement('selec
 window.BGX={topics:T,motifs:M,total:T.length*P.length*DRAW.length,apply};
 })();
 /* ===== [BGX-5000] END ===== */
+</script>
+
+<script>
+/* ===== [ফ্রি-ফিচার] ৩টা ঐচ্ছিক টগল: AI ছবি / ব্রাউজার ভয়েস / লিংক থেকে ভিডিও =====
+   সব বন্ধ থাকলে অ্যাপ আগের মতোই। পুরোনো কোড ছোঁয়া হয়নি, শুধু মোড়ক (wrapper) যোগ। */
+(function(){
+"use strict";
+var $id=function(i){return document.getElementById(i)};
+var KEY={img:'rm_free_img',tts:'rm_free_tts',url:'rm_free_url'};
+function on(k){try{return localStorage.getItem(KEY[k])==='1'}catch(e){return false}}
+function setOn(k,v){try{localStorage.setItem(KEY[k],v?'1':'0')}catch(e){}}
+
+/* --- টগল বাঁধাই --- */
+function paint(){
+  var a=$id('rmFreeImg'),b=$id('rmFreeTts'),u=$id('rmFreeUrl');
+  if(a)a.checked=on('img'); if(b)b.checked=on('tts'); if(u)u.checked=on('url');
+  var card=$id('rmFreeUrlCard'); if(card)card.style.display=on('url')?'':'none';
+  var btn=$id('rmFreeTtsBtn'); if(btn)btn.style.display=on('tts')?'':'none';
+}
+[['rmFreeImg','img'],['rmFreeTts','tts'],['rmFreeUrl','url']].forEach(function(pair){
+  var el=$id(pair[0]); if(!el)return;
+  el.addEventListener('change',function(){
+    setOn(pair[1],el.checked); paint();
+    if(pair[1]==='img'){ preload(); try{dirty();board()}catch(e){} }
+    if(pair[1]==='tts'&&!el.checked) stopTts();
+  });
+});
+paint();
+
+/* --- ১) ফ্রি AI ছবির ব্যাকগ্রাউন্ড --- */
+var KIND_EN={mosque:'beautiful mosque at golden hour',village:'green Bengali village, tin houses and pond',
+ classroom:'bright school classroom interior',kitchen:'cozy Bengali kitchen interior',field:'green paddy field under blue sky',
+ city:'busy South Asian city street',night:'quiet village night, moon and stars',rain:'monsoon rain over green village',
+ dining:'family dining room, warm light',hangout:'friends tea stall adda, evening',college:'college campus with students',
+ madrasa:'madrasa courtyard, peaceful morning',shop:'colorful bazaar shop front',hospital:'clean hospital building exterior',
+ wedding:'Bengali wedding stage decoration',eid:'Eid morning mosque celebration',busstand:'bus terminal with buses',
+ station:'railway station platform',rally:'public rally stage with crowd',mahfil:'waz mahfil gathering at night',
+ office:'office building exterior',road:'village road with rickshaw and trees',map:'aerial view of green Bangladesh countryside',
+ tech:'modern technology workspace',farm:'green farm with crops',river:'wide river in Bangladesh at sunset'};
+var cache=new Map();
+function hash(t){var h=7;for(var i=0;i<t.length;i++)h=(h*31+t.charCodeAt(i))%100000;return h}
+function promptFor(e,sc){
+  var p=(sc&&(sc.imgPrompt||sc.img))||(e&&e.imgPrompt)||'';
+  if(!p&&e&&KIND_EN[e.kind])p=KIND_EN[e.kind];
+  if(!p)return '';
+  return String(p).slice(0,220)+', cinematic, no text, no watermark';
+}
+function getImg(prompt,W,H){
+  var w=Math.max(640,Math.min(1280,Math.round(W))),h=Math.max(360,Math.min(1280,Math.round(H)));
+  var key=prompt+'|'+w+'x'+h, im=cache.get(key);
+  if(!im){
+    im=new Image(); im.crossOrigin='anonymous';
+    im.onload=function(){try{dirty();board()}catch(e){}};
+    im.onerror=function(){cache.delete(key)};
+    im.src='https://image.pollinations.ai/prompt/'+encodeURIComponent(prompt)
+      +'?width='+w+'&height='+h+'&nologo=true&seed='+(hash(prompt)%9973+1);
+    cache.set(key,im);
+  }
+  return (im.complete&&im.naturalWidth)?im:null;
+}
+function preload(){
+  if(!on('img')||typeof data==='undefined'||!data||!data.scenes)return;
+  var cv=$id('cv'),W=cv?cv.width:1280,H=cv?cv.height:720;
+  data.scenes.forEach(function(sc){
+    var sn=(sc.el||[]).find(function(e){return e.type==='scenery'});
+    var p=promptFor(sn||{},sc); if(p)getImg(p,W,H);
+  });
+}
+if(typeof drawScene==='function'){
+  var _drawScene=drawScene;
+  drawScene=function(e,q,lt,u,W,H,dur,dl){
+    if(on('img')&&e&&e.kind!=='map'){
+      var sc=(typeof RM_SC!=='undefined')?RM_SC:null;
+      var p=promptFor(e,sc), im=p?getImg(p,W,H):null;
+      if(im){
+        var s=Math.max(W/im.naturalWidth,H/im.naturalHeight);
+        var dw=im.naturalWidth*s,dh=im.naturalHeight*s;
+        c.drawImage(im,(W-dw)/2,(H-dh)/2,dw,dh);
+        var g=c.createLinearGradient(0,H*.55,0,H);
+        g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,.38)');
+        c.fillStyle=g;c.fillRect(0,0,W,H);
+        return [0,0];
+      }
+    }
+    return _drawScene.apply(this,arguments);
+  };
+}
+if(typeof load==='function'){
+  var _load=load;
+  load=function(d){var r=_load.apply(this,arguments);try{preload()}catch(e){}return r};
+}
+if(typeof rmPrompt==='function'){
+  var _rmPrompt=rmPrompt;
+  rmPrompt=function(q){
+    var r=_rmPrompt.apply(this,arguments);
+    if(on('img'))r+='\nপ্রতিটি scene-এ "imgPrompt" ঘরে ইংরেজিতে ছোট ছবির বর্ণনা দাও (জায়গা ও সময়, লেখা ছাড়া)।';
+    return r;
+  };
+}
+
+/* --- ২) ফ্রি ব্রাউজার ভয়েস (শোনা) --- */
+var speaking=false;
+function stopTts(){
+  speaking=false;
+  try{if(window.speechSynthesis)speechSynthesis.cancel()}catch(e){}
+  var b=$id('rmFreeTtsBtn'); if(b)b.textContent='🔊 ফ্রি ভয়েসে শুনুন';
+  var st=$id('rmFreeTtsSt'); if(st)st.textContent='';
+}
+function bnVoice(){
+  try{
+    var vs=speechSynthesis.getVoices()||[];
+    return vs.find(function(v){return /^bn/i.test(v.lang)})||
+           vs.find(function(v){return /bengali|bangla/i.test(v.name)})||null;
+  }catch(e){return null}
+}
+var ttsBtn=$id('rmFreeTtsBtn');
+if(ttsBtn)ttsBtn.addEventListener('click',function(){
+  if(speaking){stopTts();return}
+  if(!('speechSynthesis' in window)){say('এই ব্রাউজারে ভয়েস শোনা যাবে না');return}
+  var lines=[];
+  if(typeof data!=='undefined'&&data&&data.scenes)
+    lines=data.scenes.map(function(s){return String(s.voiceText||'').trim()}).filter(Boolean);
+  if(!lines.length){
+    var vt=$id('vt'); var t=vt?vt.value.trim():'';
+    if(t)lines=[t];
+  }
+  if(!lines.length){say('আগে ভিডিও খুলুন বা কথা লিখুন');return}
+  speaking=true; ttsBtn.textContent='⏹ থামান';
+  var st=$id('rmFreeTtsSt'); if(st)st.textContent=' পড়ে শোনাচ্ছি…';
+  var i=0;
+  (function next(){
+    if(!speaking)return;
+    if(i>=lines.length){stopTts();say('✓ শোনা শেষ');return}
+    var u=new SpeechSynthesisUtterance(lines[i++]);
+    u.lang='bn-BD'; var v=bnVoice(); if(v)u.voice=v; u.rate=.95;
+    u.onend=next; u.onerror=next;
+    speechSynthesis.speak(u);
+  })();
+});
+if(window.speechSynthesis&&speechSynthesis.onvoiceschanged!==undefined)
+  speechSynthesis.onvoiceschanged=function(){};
+
+/* --- ৩) লিংক থেকে ভিডিও (নিজের provider দিয়েই) --- */
+function pageText(html){
+  var doc=new DOMParser().parseFromString(html,'text/html');
+  Array.prototype.forEach.call(doc.querySelectorAll('script,style,nav,footer,header,aside,form'),function(x){x.remove()});
+  var main=doc.querySelector('article,main')||doc.body;
+  var t=(main?main.textContent:'').replace(/\s+/g,' ').trim();
+  var title=(doc.title||'').trim();
+  return (title?title+'\n':'')+t;
+}
+async function fetchText(url){
+  var routes=[
+    'https://api.allorigins.win/raw?url='+encodeURIComponent(url),
+    'https://corsproxy.io/?url='+encodeURIComponent(url)
+  ];
+  for(var i=0;i<routes.length;i++){
+    try{
+      var r=await fetch(routes[i]);
+      if(!r.ok)continue;
+      var t=pageText(await r.text());
+      if(t.length>120)return t.slice(0,6000);
+    }catch(e){}
+  }
+  return null;
+}
+var urlGo=$id('rmFreeUrlGo');
+if(urlGo)urlGo.addEventListener('click',async function(){
+  var inp=$id('rmFreeUrlIn'),st=$id('rmFreeUrlSt');
+  var url=(inp?inp.value:'').trim();
+  if(!/^https?:\/\/\S+\.\S+/.test(url)){say('ঠিক লিংক দিন (https:// দিয়ে)');return}
+  try{
+    if(typeof pcfg==='function'&&!pcfg().list.length&&pcfg().cl!==true){
+      if(window.rmOpenSettings)window.rmOpenSettings(true);
+      say('কোনো provider নেই — ⚙️ সেটিংসে key যোগ করুন');return;
+    }
+  }catch(e){}
+  urlGo.disabled=true; if(st)st.textContent=' লেখা আনছি…';
+  try{
+    var text=await fetchText(url);
+    if(!text){if(st)st.textContent='';say('এই লিংক থেকে লেখা আনা যায়নি');return}
+    if(st)st.textContent=' ভিডিও বানাচ্ছি…';
+    var q='নিচের লেখার মূল কথা দিয়ে ভিডিও বানাও। লেখার বাইরের তথ্য বানাবে না:\n'+text;
+    var out=await askAI(rmPrompt(q));
+    $id('js').value=clean(out);
+    if(st)st.textContent=' হয়েছে ✓';
+    $id('go').click();
+  }catch(e){
+    if(st)st.textContent=''; say('হয়নি: '+((e&&e.message)||e));
+  }finally{urlGo.disabled=false}
+});
+window.rmFree={on:on,preload:preload,stopTts:stopTts};
+})();
+/* ===== [ফ্রি-ফিচার] END ===== */
 </script>
 </body></html>
