@@ -9207,4 +9207,139 @@ window.RM_VOICELAB_DROPDOWN={isVL:isVL,add:addVL};
 })();
 /* ===== [VoiceLab dropdown] END ===== */
 </script>
+<script>
+/* ===== [অটো আবেগ v6] START =====
+   শুধু নতুন কোড। আগের কোনো লাইন বদলায়নি বা মোছা হয়নি। v4 আর v5 ব্লকের পরে বসবে।
+   আগে: ভাষ্যকারের স্বর সবসময় "স্বাভাবিক" লক করা ছিল আর পুরো-স্ক্রিপ্ট পথেও সব স্বাভাবিক যেত,
+         তাই ৭০০ আবেগ থাকলেও বাস্তবে কাজ করত না। ড্রপডাউন শুধু শুনে দেখার প্রিভিউ।
+   এখন: প্রতিটা দৃশ্যের স্ক্রিপ্ট পড়ে আবেগ নিজে ঠিক হয়।
+     • ভাষ্যকারের লক খোলা (আবেগের মাত্রা স্লাইডারই জোর ঠিক করে; ০ দিলে আগের মতো সব স্বাভাবিক)
+     • AI ডিরেক্টর বন্ধ থাকলে অ্যাপের নিজের ৭০০-আবেগের শব্দ-তালিকা আর বলার ভঙ্গি ধরে বাছাই
+     • ElevenLabs v3/v4-এ পুরো-স্ক্রিপ্ট পথেও প্রতিটা দৃশ্যের আগে সেই দৃশ্যের আবেগের ট্যাগ বসে
+     • Cartesia/ElevenLabs v2/Azure-এ আবেগ ধরতে দৃশ্য-ধরে-ধরে পথে যায় (সেখানে গতি, স্বর, জোর দিয়ে আবেগ)
+     • ড্রপডাউনের প্রথম বিকল্প "অটো", এটাই ডিফল্ট
+   বন্ধ করতে: localStorage.setItem('rm_auto_emo','0') */
+(function(){
+"use strict";
+if(window.__rmAutoEmoV6)return; window.__rmAutoEmoV6=1;
+var $id=function(i){return document.getElementById(i)};
+var warn=function(m,e){try{console.warn('[অটো-আবেগ] '+m,e||'')}catch(_){}};
+function on(){try{return localStorage.getItem('rm_auto_emo')!=='0'}catch(e){return true}}
+function V(){return window.RM_V3||null}
+function plain(s){return String(s||'').replace(/\[[^\]]*\]/g,' ').replace(/\s+/g,' ').trim()}
+
+/* ---------- ১) ভাষ্যকারের লক খোলা ---------- */
+function setLock(unlocked){
+  try{var c={};try{c=JSON.parse(localStorage.getItem('rm_v3')||'{}')||{}}catch(_){c={}}
+    var want=unlocked?false:true;if(c.lockNarr!==want){c.lockNarr=want;localStorage.setItem('rm_v3',JSON.stringify(c))}}catch(e){warn('লক বদলানো গেল না',e)}}
+setLock(on());
+
+/* ---------- ২) স্ক্রিপ্ট দেখে আবেগ বাছা ---------- */
+function sceneSegs(sc){try{return V().segmentsFor(sc,data)||[]}catch(e){return[]}}
+function autoPick(sc,prevText){
+  var Vv=V();if(!Vv)return'';
+  var segs=sceneSegs(sc);if(segs.length!==1)return''; /* একাধিক বক্তার দৃশ্যে প্রতি লাইন আগের নিয়মেই বাছা হয় */
+  var seg=segs[0];seg.prevText=prevText||'';
+  var id='';
+  try{id=(Vv.freeFeel&&Vv.freeFeel(seg))||''}catch(_){}
+  if(!id){ /* ভাষ্যকারের লাইনও চরিত্রের লাইনের মতো শব্দ-তালিকায় মেলানো */
+    try{var fake={text:seg.text,emoRaw:'',emoUser:'',prevText:prevText||'',sp:Object.assign({},seg.sp,{narrator:false})};
+      var r=Vv.detectEmotion(fake,data);if(r&&r.name&&r.name!=='neutral')id=r.name}catch(_){}}
+  /* ভাষ্যকার ঘটনা বর্ণনা করে, নিজে হাসে/কাঁদে/চেঁচায় না: শব্দ-ঘটিত আবেগ নরম রূপে */
+  if(seg.sp&&seg.sp.narrator){var SOFT={laugh:'happy',crying:'sad',sobbing:'sad',shout:'angry',furious:'angry',whisper:'calm',terrified:'scared'};
+    if(SOFT[id])id=SOFT[id]}
+  return(id&&Vv.EMO[id])?id:''}
+
+/* সব দৃশ্যের চূড়ান্ত আবেগ (ব্যবহারকারীর দেওয়া vemo/emo থাকলে সেটাই) */
+function finalNames(){
+  var sc=(typeof data!=='undefined'&&data&&data.scenes)||[],Vv=V(),out=[];
+  sc.forEach(function(s){var n='neutral';
+    try{var segs=sceneSegs(s);if(segs.length===1){var r=Vv.detectEmotion(segs[0],data);if(r&&r.name)n=r.name}}catch(_){}
+    out.push(n)});
+  return out}
+
+function prepare(){
+  var sc=(typeof data!=='undefined'&&data&&data.scenes)||[];if(!sc.length||!V())return null;
+  var dirOn=false;try{dirOn=!!V().cfg().dirOn}catch(_){}
+  /* আগের বার অটো যা বসেছিল, সেটা মুছে নতুন করে হিসাব */
+  sc.forEach(function(s){if(s&&s.__autoVemo){delete s.vemo;delete s.__autoVemo}});
+  if(!dirOn){ /* ডিরেক্টর চালু থাকলে সেই-ই লাইন ধরে ঠিক করে, তার সিদ্ধান্তে হাত দিই না */
+    var prev='';
+    sc.forEach(function(s){
+      if(!s.vemo&&!s.emo){var id=autoPick(s,prev);if(id){s.vemo=id;s.__autoVemo=1}}
+      prev=String(s.voiceText||'')})}
+  var names=finalNames();
+  window.__rmAutoNames=names;
+  return names}
+
+/* ---------- ৩) কোন provider-এ পুরো-স্ক্রিপ্ট পথে আবেগ যায়, কোনটায় যায় না ---------- */
+function taggedEleven(){
+  try{var l=(window.RM_VP2&&window.RM_VP2.migrate&&window.RM_VP2.migrate().list)||[],en=l[0];
+    return !!(en&&en.p==='elevenlabs'&&/eleven_v3|eleven_v4/.test(String(V().cfg().elModel||'')))}catch(e){return false}}
+
+document.addEventListener('click',function(ev){
+  try{
+    if(!on())return;
+    var b=ev.target&&ev.target.closest&&ev.target.closest('#aiVoiceBtn');if(!b)return;
+    var names=prepare();if(!names)return;
+    var k=0;try{k=+V().cfg().emo||0}catch(_){}
+    var any=names.some(function(n){return n&&n!=='neutral'});
+    window.__rmAutoTagsOn=any&&k>0;
+    /* ডিরেক্টর-ছাড়া ফলের তালিকা দেখানো */
+    try{var el=$id('v3Dir');if(el&&any)el.textContent='অটো আবেগ (স্ক্রিপ্ট অনুযায়ী):\n'+names.map(function(n,i){var e=V().EMO[n];return (i+1)+'. '+(e?e.bn:'স্বাভাবিক')}).join('\n')}catch(_){}
+    /* আবেগ যে provider পুরো-স্ক্রিপ্টে ধরে না, সেখানে এই চাপের জন্য দৃশ্য-ধরে-ধরে পথ */
+    if(any&&k>0&&!taggedEleven()){
+      var old=null;try{old=localStorage.getItem('rm_voice_full')}catch(_){}
+      try{localStorage.setItem('rm_voice_full','0')}catch(_){}
+      setTimeout(function(){try{if(old===null)localStorage.removeItem('rm_voice_full');else localStorage.setItem('rm_voice_full',old)}catch(_){}},0)}
+  }catch(e){warn('প্রস্তুতি ব্যর্থ — আগের মতোই চলবে',e)}},true);
+
+/* ---------- ৪) ElevenLabs v3/v4, পুরো-স্ক্রিপ্ট: দৃশ্যের আগে আবেগের ট্যাগ ---------- */
+var JOIN_T=/।+ {3}/,JOIN_S=/।+ {3}/;
+function injectTags(o){
+  var j=JSON.parse(o.body);
+  if(!window.__rmAutoTagsOn||!/eleven_v3|eleven_v4/.test(String(j.model_id||''))||typeof j.text!=='string'||!JOIN_T.test(j.text))return o;
+  var sc=(typeof data!=='undefined'&&data&&data.scenes)||[],names=window.__rmAutoNames||[],E=V().EMO;
+  var starts=sc.map(function(s){return plain(s.voiceText).slice(0,14)});
+  var pieces=j.text.split(JOIN_S),ch=false;
+  pieces=pieces.map(function(p){
+    var head=plain(p).slice(0,14),i=head?starts.indexOf(head):-1;
+    if(i<0)return p;var n=names[i],e=n&&E[n];
+    if(!e||!e.t||n==='neutral'||p.indexOf(e.t)===0)return p;
+    ch=true;return e.t+' '+p});
+  if(!ch)return o;j.text=pieces.join('।   ');
+  return Object.assign({},o,{body:JSON.stringify(j)})}
+var _f=window.fetch;
+if(typeof _f==='function'){
+  window.fetch=function(url,opts){
+    try{if(on()&&opts&&typeof opts.body==='string'&&String(opts.method||'').toUpperCase()==='POST'&&String((url&&url.url)||url).indexOf('api.elevenlabs.io/v1/text-to-speech/')>=0)opts=injectTags(opts)}
+    catch(e){warn('ট্যাগ বসানো গেল না — আগের মতোই যাচ্ছে',e)}
+    return _f.call(this,url,opts)}}
+
+/* ---------- ৫) ড্রপডাউনে "অটো" ---------- */
+function addAutoOption(){
+  var s=$id('v3Try');if(!s||s.querySelector('option[value="__auto"]'))return!!s;
+  var o=document.createElement('option');o.value='__auto';o.textContent='🤖 অটো (স্ক্রিপ্ট অনুযায়ী)';
+  s.insertBefore(o,s.firstChild);s.value='__auto';
+  var n=document.createElement('div');n.className='vp-note';
+  n.textContent='"অটো" থাকলে ভয়েস বানানোর সময় প্রতিটা দৃশ্যের আবেগ স্ক্রিপ্ট দেখে নিজে ঠিক হয়। নিচের তালিকা থেকে নির্দিষ্ট আবেগ বাছলে শুধু ▶ প্রিভিউয়ে শোনা যায়, ভিডিওর ভয়েসে কিছু বদলায় না।';
+  (s.parentNode&&s.parentNode.parentNode)?s.parentNode.parentNode.insertBefore(n,s.parentNode.nextSibling):0;
+  return true}
+(function wait(n){if(!addAutoOption()&&n<60)setTimeout(function(){wait(n+1)},500)})(0);
+
+/* ▶ বাটন: "অটো" বাছা থাকলে স্ক্রিপ্টের প্রথম আবেগওয়ালা দৃশ্যের আবেগ শোনানো */
+document.addEventListener('click',function(ev){
+  try{
+    var bt=ev.target&&ev.target.closest&&ev.target.closest('#v3TryBtn');if(!bt)return;
+    var s=$id('v3Try');if(!s||s.value!=='__auto')return;
+    var names=(typeof data!=='undefined'&&data&&data.scenes)?(prepare()||[]):[],id=names.filter(function(n){return n&&n!=='neutral'})[0];
+    if(!id){ev.stopImmediatePropagation();ev.preventDefault();
+      var m=$id('v3Dir');if(m)m.textContent='অটো: স্ক্রিপ্টে এখনো কোনো আবেগ পাওয়া যায়নি (বা ভিডিও খোলা নেই)। নির্দিষ্ট আবেগ বেছে ▶ চাপলে শোনা যাবে।';return}
+    s.value=id;setTimeout(function(){s.value='__auto'},60)
+  }catch(e){warn('প্রিভিউ',e)}},true);
+
+window.RM_AUTO_V6={prepare:prepare,autoPick:autoPick,finalNames:finalNames,injectTags:injectTags};
+})();
+/* ===== [অটো আবেগ v6] END ===== */
+</script>
 </body></html>
