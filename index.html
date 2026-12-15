@@ -9007,4 +9007,140 @@ window.RM_VOICELAB={synth:synth,key:key,voiceId:voiceId,DEF:DEF};
 })();
 /* ===== [VoiceLab provider] END ===== */
 </script>
+
+<script>
+/* ===== [গতি ফিক্স v5] START =====
+   শুধু নতুন কোড। সিঙ্ক ফিক্স v4 ব্লকের পরে বসবে (v4 না থাকলেও চলে, তবে v4 থাকলে ভালো)।
+   ১) কথা খুব দ্রুত হলে দৃশ্য ধরে ধরে স্বাভাবিক গতিতে ধীর করা (শব্দ-দৈর্ঘ্যের মডেল দিয়ে, পিচ না বদলিয়ে)
+   ২) provider-কে শুরুতেই একটু ধীরে বলতে বলা (Cartesia, ElevenLabs v2)
+   ৩) দৃশ্যের মাঝের বিরতি আর আগে-পরের ফাঁক বাড়ানো, যাতে কথা কেটে না যায়
+   ৪) চরিত্রের আবেগে "দ্রুত" হওয়ার ঝোঁক কমানো
+   নিয়ন্ত্রণ: localStorage 'rm_pace' = 0 → বন্ধ; ০.৮৫ → আরও দ্রুত; ১.০৫ → আরও ধীর (ডিফল্ট ০.৯২) */
+(function(){
+"use strict";
+if(window.__rmPaceV5)return; window.__rmPaceV5=1;
+var $id=function(i){return document.getElementById(i)};
+var warn=function(m,e){try{console.warn('[গতি-v5] '+m,e||'')}catch(_){}};
+function paceOn(){try{return localStorage.getItem('rm_pace')!=='0'}catch(e){return true}}
+function paceK(){try{var v=parseFloat(localStorage.getItem('rm_pace'));return(v>=.5&&v<=2)?v:.92}catch(e){return .92}}
+var MAXS=1.3; /* এক দৃশ্য সর্বোচ্চ ৩০% ধীর হবে, এর বেশি হলে গলা অস্বাভাবিক শোনায় */
+
+function plain(s){return String(s||'').replace(/\[[^\]]*\]/g,' ')}
+/* একটা শব্দ স্বাভাবিকভাবে কত সেকেন্ডে বলা হয় — অ্যাপের নিজের capTimes-এর শব্দ-অংশের মডেল (বিরতি বাদে) */
+function wordSec(w){
+  var core=Array.from(String(w).replace(/[^ঀ-৿A-Za-z0-9]/g,'').replace(/[্।॥]/g,'')).length;
+  return Math.min(.62,Math.max(.22,.16+.05*core))}
+function targetV(sc){
+  return paceK()*plain(sc&&sc.voiceText).split(/\s+/).filter(Boolean).reduce(function(a,w){return a+wordSec(w)},0)}
+function isAI(){try{return typeof lastFile!=='undefined'&&lastFile&&/^(ai-voice|free-voice)/i.test(lastFile.name||'')}catch(e){return false}}
+
+/* ---------- WSOLA: গতি বদলায়, স্বর বদলায় না। s ≥ 1 মানে s গুণ লম্বা ---------- */
+function wsola(x,sr,s){
+  var W=Math.round(sr*.034)&~1,H=W>>1,D=Math.round(sr*.012),n=x.length,outLen=Math.round(n*s);
+  if(n<W*4||!(s>1.001))return x;
+  var win=new Float32Array(W),i,o,k,c;for(i=0;i<W;i++)win[i]=.5-.5*Math.cos(2*Math.PI*i/W);
+  var y=new Float32Array(outLen+W),prev=0,maxS=n-W-1;
+  for(o=0,k=0;o<outLen;o+=H,k++){
+    var best,nom=Math.min(maxS,Math.round(o/s));
+    if(k===0)best=0;
+    else{
+      var want=prev+H,from=Math.max(0,nom-D),to=Math.min(maxS,nom+D),top=-Infinity;best=Math.max(0,Math.min(maxS,nom));
+      if(want+H<n){
+        for(c=from;c<=to;c+=2){var dot=0,en=1e-9;
+          for(i=0;i<H;i+=4){var a=x[c+i];dot+=a*x[want+i];en+=a*a}
+          var sc=dot/Math.sqrt(en);if(sc>top){top=sc;best=c}}}}
+    for(i=0;i<W&&o+i<y.length;i++)y[o+i]+=x[best+i]*((k===0&&i<H)?1:win[i]);
+    prev=best}
+  return y.subarray(0,outLen)}
+
+/* দৃশ্যের কথা খুব দ্রুত হলে ধীর করা। ফেরত: {y,bnd,vsp} বা null (কিছু বদলানোর নেই) */
+function paceFix(y,sr,bnd,vsp,sc){
+  var N=sc.length;
+  if(!bnd||bnd.length!==N+1||!vsp||vsp.length!==N)return null;
+  var ss=[],any=false,i;
+  for(i=0;i<N;i++){
+    var V=vsp[i],act=V?V.reduce(function(a,s){return a+(s[1]-s[0])},0):0,tg=targetV(sc[i]),s=(act>.3&&tg>0)?tg/act:1;
+    s=Math.min(MAXS,s);if(s<1.04)s=1;else any=true;ss.push(s)}
+  if(!any)return null;
+  var parts=[],nb=[0],nv=[],tot=0;
+  for(i=0;i<N;i++){
+    var a=Math.max(0,Math.round(bnd[i]*sr)),b=Math.min(y.length,Math.round(bnd[i+1]*sr)),sl=y.subarray(a,Math.max(a,b));
+    var p=ss[i]>1?wsola(sl,sr,ss[i]):sl,ratio=sl.length?p.length/sl.length:1;
+    parts.push(p);tot+=p.length;nb.push(tot/sr);
+    nv.push((vsp[i]||[]).map(function(sp){return[sp[0]*ratio,sp[1]*ratio]}))}
+  var out=new Float32Array(tot),q=0;parts.forEach(function(p){out.set(p,q);q+=p.length});
+  return{y:out,bnd:nb,vsp:nv,scale:ss}}
+
+function wav16(ch,sr){
+  var n=ch.length,B=new DataView(new ArrayBuffer(44+n*2)),w=function(o,t){for(var i=0;i<t.length;i++)B.setUint8(o+i,t.charCodeAt(i))};
+  w(0,'RIFF');B.setUint32(4,36+n*2,true);w(8,'WAVEfmt ');B.setUint32(16,16,true);B.setUint16(20,1,true);B.setUint16(22,1,true);
+  B.setUint32(24,sr,true);B.setUint32(28,sr*2,true);B.setUint16(32,2,true);B.setUint16(34,16,true);w(36,'data');B.setUint32(40,n*2,true);
+  for(var i=0,o=44;i<n;i++,o+=2){var v=Math.max(-1,Math.min(1,ch[i]));B.setInt16(o,v<0?v*32768:v*32767,true)}
+  return new Blob([B],{type:'audio/wav'})}
+
+/* ---------- ৩) বিরতি: কথা যেন কেটে না যায় ---------- */
+try{if(typeof VC!=='undefined'&&VC&&!VC.__v5){VC.__v5=1;
+  VC.lead=Math.max(VC.lead,.14);VC.tail=Math.max(VC.tail,.45);VC.gap=Math.max(VC.gap,.7)}}catch(e){warn('VC বদলানো গেল না',e)}
+try{var c3={};try{c3=JSON.parse(localStorage.getItem('rm_v3')||'{}')||{}}catch(_){c3={}}
+  if(!(c3.tail>=.45)){c3.tail=.45;localStorage.setItem('rm_v3',JSON.stringify(c3))}}catch(e){}
+
+/* ---------- ১) পুরো-স্ক্রিপ্ট/আপলোড পথ: voiceCut-এর ফলের ওপর গতি ঠিক করা ---------- */
+var prevVC=window.voiceCut,realWav=window.wavBlob;
+if(typeof prevVC==='function'&&typeof realWav==='function'){
+  window.voiceCut=function(buf,N){
+    var cap=null,R;
+    window.wavBlob=function(ch,sr){cap={ch:ch,sr:sr};return realWav(ch,sr)};
+    try{R=prevVC(buf,N)}finally{window.wavBlob=realWav}
+    try{
+      if(R&&R.bnd&&R.vsp&&cap&&cap.ch.length===1&&paceOn()&&isAI()){
+        var sc=(typeof data!=='undefined'&&data&&data.scenes)||[],r=paceFix(cap.ch[0],cap.sr,R.bnd,R.vsp,sc);
+        if(r){var nd=r.y.length/cap.sr;R.blob=realWav([r.y],cap.sr);R.cut=R.cut-(nd-R.dur);R.dur=nd;R.bnd=r.bnd;R.vsp=r.vsp}}
+    }catch(e){warn('গতি ঠিক করা গেল না — আগের মতোই বসছে',e)}
+    return R}}
+
+/* ---------- ১) দৃশ্য-ধরে-ধরে পথ (knownBounds আছে): অডিও বসার আগে ---------- */
+var au=$id('au'),inner=au&&au.onchange;
+if(typeof inner==='function'){
+  au.onchange=async function(e){
+    try{
+      var tg=e&&e.target,f=tg&&tg.files&&tg.files[0],kb=tg&&tg.knownBounds;
+      var plainObj=tg&&!(typeof HTMLInputElement!=='undefined'&&tg instanceof HTMLInputElement);
+      if(plainObj&&f&&kb&&kb.bnd&&kb.vsp&&/^ai-voice/i.test(f.name||'')&&paceOn()){
+        var A=new(window.AudioContext||window.webkitAudioContext)();
+        var buf=await A.decodeAudioData(await f.arrayBuffer());try{A.close()}catch(_){}
+        try{if(window.RM_SYNC_V4&&window.RM_SYNC_V4.refineVsp)window.RM_SYNC_V4.refineVsp(buf,kb)}catch(_){}
+        var sc=(typeof data!=='undefined'&&data&&data.scenes)||[],r=paceFix(buf.getChannelData(0),buf.sampleRate,kb.bnd,kb.vsp,sc);
+        if(r){tg.files=[new File([wav16(r.y,buf.sampleRate)],f.name,{type:'audio/wav'})];tg.knownBounds={bnd:r.bnd,vsp:r.vsp}}}
+    }catch(err){warn('গতি ঠিক করা গেল না — আগের মতোই বসছে',err)}
+    return inner.call(this,e)}}
+
+/* ---------- ২) provider-কে শুরুতেই একটু ধীরে বলানো ---------- */
+function slowCartesia(o){
+  var j=JSON.parse(o.body),g=j.generation_config=j.generation_config||{},sp=(typeof g.speed==='number')?g.speed:1;
+  g.speed=+Math.max(.6,sp*.92).toFixed(3);return Object.assign({},o,{body:JSON.stringify(j)})}
+function slowEleven(o){
+  var j=JSON.parse(o.body);if(/eleven_v3|eleven_v4/.test(String(j.model_id||'')))return o; /* v3/v4 গতির সেটিং নেয় না: সেখানে ১ নম্বর কাজ করে */
+  var vs=j.voice_settings;if(!vs||typeof vs.speed!=='number')return o;
+  vs.speed=+Math.max(.7,vs.speed*.94).toFixed(3);return Object.assign({},o,{body:JSON.stringify(j)})}
+var _f=window.fetch;
+if(typeof _f==='function'){
+  window.fetch=function(url,opts){
+    try{if(paceOn()&&opts&&typeof opts.body==='string'&&String(opts.method||'').toUpperCase()==='POST'){
+      var u=String((url&&url.url)||url);
+      if(u.indexOf('api.cartesia.ai/tts')>=0)opts=slowCartesia(opts);
+      else if(u.indexOf('api.elevenlabs.io/v1/text-to-speech/')>=0)opts=slowEleven(opts)}}
+    catch(e){warn('গতির অনুরোধ বদলানো গেল না',e)}
+    return _f.call(this,url,opts)}}
+
+/* ---------- ৪) আবেগে "দ্রুত" হওয়ার ঝোঁক ৬৫% কমানো (ধীর হওয়ার ঝোঁক আগের মতোই) ---------- */
+function calmSpeed(){try{var E=window.RM_V3&&window.RM_V3.EMO;if(!E)return;
+  Object.keys(E).forEach(function(k){var o=E[k];if(o&&o.s>1){if(o.__s0==null)o.__s0=o.s;o.s=1+(o.__s0-1)*.35}})}catch(e){}}
+calmSpeed();setTimeout(calmSpeed,1500);setTimeout(calmSpeed,5000);
+document.addEventListener('click',function(ev){
+  try{if(ev.target&&ev.target.closest&&ev.target.closest('#aiVoiceBtn'))calmSpeed()}catch(_){}},true);
+
+window.RM_PACE_V5={wsola:wsola,paceFix:paceFix,targetV:targetV};
+})();
+/* ===== [গতি ফিক্স v5] END ===== */
+</script>
 </body></html>
