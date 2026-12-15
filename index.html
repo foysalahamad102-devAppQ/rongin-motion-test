@@ -8944,4 +8944,67 @@ window.RM_SYNC_V4={chooseCuts:chooseCuts,voiceCut:voiceCutV4,capWordT:capWordTV4
 })();
 /* ===== [সিঙ্ক+ভয়েস ফিক্স v4] END ===== */
 </script>
+
+<script>
+/* ===== [VoiceLab provider] START =====
+   VoiceLab (voeicelab-ai.onrender.com) ভয়েস provider — additive, পুরোনো কোড অক্ষত।
+   POST /api/v1/tts, header x-api-key, body {text,language,voice_id,speed}।
+   key শুধু ফোনের localStorage-এ (rm_vp_voicelab_key), কোডে কোনো key নেই। */
+(function(){
+try{
+const $id=id=>document.getElementById(id);
+const DEF='vp_bn_1794905577684_a81f8b';
+const key=()=>{try{return (localStorage.getItem('rm_vp_voicelab_key')||'').trim()}catch(e){return ''}};
+const voiceId=()=>{try{return (localStorage.getItem('rm_vp_voicelab_voice')||'').trim()||DEF}catch(e){return DEF}};
+async function synth(text,vid,tune,en){
+  const k=(en&&en.key)||key();
+  if(!k){const e=new Error('VoiceLab key সেটিংসে বসান');e.code='auth';throw e}
+  let r;
+  try{r=await fetch('https://voeicelab-ai.onrender.com/api/v1/tts',{method:'POST',
+    headers:{'x-api-key':k,'Content-Type':'application/json','Accept':'audio/mpeg,audio/wav,audio/*,application/json'},
+    body:JSON.stringify({text:text,language:'bn',voice_id:vid||voiceId(),
+      characterVoiceId:vid||voiceId(),speed:tune&&tune.req?+Math.max(.6,Math.min(1.5,tune.req)).toFixed(2):1})})}
+  catch(e){const x=new Error('VoiceLab-এ সংযোগ হয়নি, ইন্টারনেট দেখুন');x.code='net';throw x}
+  const ct=(r.headers.get('content-type')||'').toLowerCase();
+  if(!r.ok){let d='';try{d=(await r.text()).slice(0,140)}catch(_){}
+    const x=new Error(r.status===401||r.status===403?'VoiceLab key ঠিক নেই বা অনুমতি নেই':'VoiceLab ভয়েস তৈরি হয়নি ('+r.status+')'+(d?' — '+d:''));
+    x.code=(r.status===401||r.status===403)?'auth':(r.status===429?'rate':'http');throw x}
+  if(ct.indexOf('application/json')>=0){
+    const j=await r.json();
+    const url=j.audioUrl||j.audio_url||j.url||j.mp3Url||j.wavUrl||(j.result&&(j.result.wavUrl||j.result.mp3Url||j.result.audioUrl));
+    if(url){const a=await fetch(url);if(!a.ok)throw new Error('VoiceLab অডিও আনা যায়নি');return a.arrayBuffer()}
+    const b64=j.audio||j.audioBase64||j.base64;
+    if(b64){const bin=atob(String(b64).replace(/^data:[^,]+,/,'')),u=new Uint8Array(bin.length);
+      for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return u.buffer}
+    throw new Error('VoiceLab উত্তর বোঝা যায়নি')}
+  return r.arrayBuffer();
+}
+function buildUI(){
+  const col=$id('voiceProvCol');if(!col||$id('vpVoiceLabBox'))return;
+  const box=document.createElement('div');box.id='vpVoiceLabBox';box.className='vp2-card';
+  box.innerHTML='<div class="vp2-hd"><b>VoiceLab</b><small> · বাংলা ভয়েস · key লাগবে</small></div>'
+   +'<label class="vp-lbl">VoiceLab key</label>'
+   +'<input id="vpKeyVoiceLab" class="vp-in" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="key বসান">'
+   +'<label class="vp-lbl">VoiceLab ভয়েস ID</label>'
+   +'<input id="vpVoiceLabVoice" class="vp-in" type="text" autocomplete="off" autocapitalize="off" spellcheck="false">'
+   +'<div class="vp-note">key শুধু এই ফোনে থাকে। VoiceLab সাইটে লগইন করে API key বানিয়ে এখানে বসান।</div>';
+  col.appendChild(box);
+  const kEl=$id('vpKeyVoiceLab'),vEl=$id('vpVoiceLabVoice');
+  kEl.value=key();vEl.value=voiceId();
+  kEl.addEventListener('input',function(){try{localStorage.setItem('rm_vp_voicelab_key',kEl.value.trim())}catch(e){}});
+  vEl.addEventListener('input',function(){try{localStorage.setItem('rm_vp_voicelab_voice',vEl.value.trim())}catch(e){}});
+}
+function register(){
+  if(window.RM_FEEL&&window.RM_FEEL.addProvider){
+    window.RM_FEEL.addProvider({id:'voicelab',name:'VoiceLab',synth:synth,key:key,
+      voices:{male:DEF,female:DEF}});
+    return true}
+  return false}
+buildUI();register();
+let tries=0;const iv=setInterval(function(){buildUI();if(register()||++tries>20)clearInterval(iv)},500);
+window.RM_VOICELAB={synth:synth,key:key,voiceId:voiceId,DEF:DEF};
+}catch(e){try{console.warn('[VoiceLab]',e)}catch(_){}}
+})();
+/* ===== [VoiceLab provider] END ===== */
+</script>
 </body></html>
