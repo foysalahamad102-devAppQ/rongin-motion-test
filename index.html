@@ -9443,4 +9443,122 @@ window.RM_VOICELAB_BUILTIN={synth:synth,key:keyFn,endpoint:'https://voeicelab-ai
 })();
 /* ===== [VoiceLab built-in] END ===== */
 </script>
+
+<script>
+/* ===== [VoiceLab নাম লুকানো + provider দেখানো] START =====
+   বিল্ট-ইন ভয়েস স্থায়ী, তাই provider dropdown/তালিকায় তার নাম দেখানোর
+   দরকার নেই — নাম লুকানো, ভিতরে আগের মতোই চলবে (নিজের key বসালে সেটাও)।
+   আর ভয়েস তৈরির সময় কোন provider বানাচ্ছে সেটা বাটন/স্ট্যাটাসে দেখাবে:
+   Cartesia / ElevenLabs / Azure / বিল্ট-ইন ভয়েস। পুরোনো কোড অক্ষত। */
+(function(){
+try{
+var $id=function(i){return document.getElementById(i)};
+var NAMES={cartesia:'Cartesia',elevenlabs:'ElevenLabs',azure:'Azure',voicelab:'বিল্ট-ইন ভয়েস'};
+function generic(t){
+  return String(t||'')
+    .replace(/VoiceLab built-in/g,'বিল্ট-ইন ভয়েস')
+    .replace(/VoiceLab-এর/g,'বিল্ট-ইন ভয়েসের')
+    .replace(/VoiceLab-এ/g,'বিল্ট-ইন ভয়েসে')
+    .replace(/VoiceLab/g,'বিল্ট-ইন ভয়েস')
+    .replace(/voicelab/g,'বিল্ট-ইন ভয়েস');
+}
+function cfgList(){
+  try{var c=JSON.parse(localStorage.getItem('rm_vp2')||'{}');
+    return Array.isArray(c.list)?c.list:[]}catch(e){return[]}
+}
+function cleanUI(){
+  /* ১) dropdown থেকে নাম সরানো (আগের ব্লক আবার বসালে observer আবার সরাবে) */
+  var prov=$id('vp2Prov');
+  if(prov){
+    var o=prov.querySelector('option[value="voicelab"]');
+    if(o)o.remove();
+    if(prov.value==='voicelab')prov.value='auto';
+  }
+  /* ২) বিল্ট-ইন নোট: নাম ছাড়া */
+  var note=$id('rmVlBuiltinNote');
+  if(note&&/VoiceLab/.test(note.textContent))
+    note.textContent='✔ বিল্ট-ইন ভয়েস চালু আছে — key না বসালেও ভয়েস হবে। নিজের key বসালে সেটাই চলবে।';
+  /* ৩) key চেনার লাইন: নাম ছাড়া */
+  var st=$id('vp2St');
+  if(st&&/VoiceLab/.test(st.textContent))st.textContent=generic(st.textContent);
+  /* ৪) provider তালিকা: বিল্ট-ইন কার্ড লুকানো, বাকিগুলো ঠিক নামে নতুন ক্রমে */
+  var list=$id('vp2List');
+  if(list){
+    var cards=list.querySelectorAll('.vp2-card'),entries=cfgList(),seen=0;
+    cards.forEach(function(card,i){
+      var en=entries[i];
+      if(en&&en.p==='voicelab'){
+        if(card.style.display!=='none')card.style.display='none';
+        card.querySelectorAll('b,label').forEach(function(el){
+          if(/VoiceLab/.test(el.textContent))el.textContent=generic(el.textContent)});
+        return}
+      if(card.style.display)card.style.display='';
+      seen++;
+      var b=card.querySelector('.vp2-hd b');
+      var want=(en&&NAMES[en.p])?seen+'. '+NAMES[en.p]:null;
+      if(b&&want&&b.textContent!==want)b.textContent=want;
+      else if(b&&/VoiceLab|undefined/.test(b.textContent))b.textContent=generic(b.textContent);
+    });
+  }
+  /* ৫) টোস্ট/স্ট্যাটাসে নাম এলে (ভুলের বার্তাসহ) সাধারণ নামে বদলানো */
+  ['toast','aus'].forEach(function(id){
+    var el=$id(id);
+    if(el&&/VoiceLab/.test(el.textContent))el.textContent=generic(el.textContent);
+  });
+}
+/* ---------- ভয়েস তৈরির সময় কোন provider বানাচ্ছে দেখানো ---------- */
+function providerOf(url){
+  var u=String((url&&url.url)||url||'');
+  if(u.indexOf('api.cartesia.ai')>=0)return 'cartesia';
+  if(u.indexOf('api.elevenlabs.io')>=0)return 'elevenlabs';
+  if(u.indexOf('.tts.speech.microsoft.com')>=0)return 'azure';
+  if(u.indexOf('voeicelab-ai.onrender.com')>=0)return 'voicelab';
+  return '';
+}
+function showProvider(p){
+  var name=NAMES[p];if(!name)return;
+  var btn=$id('aiVoiceBtn'),aus=$id('aus');
+  var generating=(btn&&btn.disabled)||
+    (aus&&/ভয়েস হচ্ছে|ভয়েস বানাচ্ছি|ভয়েস তৈরি হচ্ছে|পুরো ভয়েস|পুরো স্ক্রিপ্ট/.test(aus.textContent||''));
+  if(!generating)return; /* key যাচাই/প্রিভিউতে লেবেল বদলাবে না */
+  [btn,aus].forEach(function(el){
+    if(!el)return;
+    var t=String(el.textContent||'').trim();
+    if(!t)return;
+    t=t.replace(/\s*·\s*(Cartesia|ElevenLabs|Azure|VoiceLab|cartesia|elevenlabs|azure|voicelab|বিল্ট-ইন ভয়েস)\s*$/,'');
+    el.textContent=(el===aus?' ':'')+t+' · '+name;
+  });
+  window.__rmVoiceProviderNow=p;
+}
+var _fetch=window.fetch;
+if(typeof _fetch==='function'&&!window.__rmProvShowFetch){
+  window.__rmProvShowFetch=1;
+  window.fetch=function(url,opts){
+    try{var p=providerOf(url);if(p)showProvider(p)}catch(e){}
+    return _fetch.call(this,url,opts);
+  };
+}
+/* ---------- চালু রাখা: আগের ব্লকগুলো পরে বসালেও নাম লুকানো থাকবে ---------- */
+cleanUI();
+var tries=0,iv=setInterval(function(){cleanUI();if(++tries>30)clearInterval(iv)},500);
+try{
+  var mo=new MutationObserver(function(){cleanUI()});
+  ['vp2Prov','vp2List','vp2St','toast','aus'].forEach(function(id){
+    var el=$id(id);if(el)mo.observe(el,{childList:true,characterData:true,subtree:true});
+  });
+  /* vp2Box পরে তৈরি হলে সেটাও ধরা */
+  var col=$id('voiceProvCol');
+  if(col)new MutationObserver(function(){
+    cleanUI();
+    ['vp2Prov','vp2List','vp2St'].forEach(function(id){
+      var el=$id(id);if(el&&!el.dataset.rmHideObs){el.dataset.rmHideObs='1';
+        mo.observe(el,{childList:true,characterData:true,subtree:true})}
+    });
+  }).observe(col,{childList:true,subtree:false});
+}catch(e){}
+window.RM_HIDE_VL_NAME={clean:cleanUI,showProvider:showProvider,names:NAMES};
+}catch(e){try{console.warn('[নাম লুকানো]',e)}catch(_){}}
+})();
+/* ===== [VoiceLab নাম লুকানো + provider দেখানো] END ===== */
+</script>
 </body></html>
