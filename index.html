@@ -10079,4 +10079,190 @@ window.RM_VL_OWNKEY_FIX={synth:synth,key:keyFn,endpoint:APP_URL};
 })();
 /* ===== [বিল্ট-ইন নিজের-key ফিক্স] END ===== */
 </script>
+<script>
+/* ===== [বিল্ট-ইন গতি ফিক্স] START =====
+   কারণ (2026-12-15 মেপে দেখা): গলা বাইরের ফ্রি সার্ভিসের লাইনে বানানো হয়,
+   একটা করে নেয়। আগের ব্লক ৩টা অংশ একসাথে পাঠাত — লাইন জট পাকিয়ে
+   ৩টাই ২৭০ সেকেন্ডে ভেঙে গেছে, আবার চেষ্টায় আরও দেরি।
+   এই ব্লক সবার শেষে register হয় (addProvider একই id-তে আগেরটা বদলে দেয়):
+   ১) অংশ একটা করে (sequential), <=২৪০ অক্ষর, WAV জোড়া আগের মতোই।
+   ২) প্রতি অংশে ৩০০ সেকেন্ড সীমা; timeout হলে ছোট অংশে মাত্র একবার আবার।
+   ৩) নিজের key ব্যর্থ হলে key-ছাড়া fallback আগের মতোই।
+   ৪) অগ্রগতি: বোতামে "অংশ ১/৫" দেখায়।
+   পুরোনো কোড অক্ষত, কোনো key এখানে নেই। */
+(function(){
+try{
+if(window.RM_VL_SPEED_FIX)return;
+var DEF=(window.RM_VOICELAB&&window.RM_VOICELAB.DEF)||'vp_bn_1794905577684_a81f8b';
+var APP_URL='https://voeicelab-ai.onrender.com/api/app/tts';
+var V1_URL='https://voeicelab-ai.onrender.com/api/v1/tts';
+var TIMEOUT=300000;
+var chunkText=(window.RM_VL_CHUNK_FIX&&window.RM_VL_CHUNK_FIX.chunkText)||function(t,max){
+  max=max||240;var s=String(t||'').replace(/\s+/g,' ').trim(),out=[];
+  while(s.length>max){var c=s.lastIndexOf(' ',max);if(c<max*0.4)c=max;out.push(s.slice(0,c).trim());s=s.slice(c).trim()}
+  if(s)out.push(s);return out};
+var joinAudio=(window.RM_VL_CHUNK_FIX&&window.RM_VL_CHUNK_FIX.joinAudio)||null;
+function realKey(en){
+  var k=en&&en.key?String(en.key).trim():'';
+  if(k&&k!=='__builtin__')return k;
+  try{k=(localStorage.getItem('rm_vp_voicelab_key')||'').trim()}catch(e){k=''}
+  if(k)return k;
+  try{var c=JSON.parse(localStorage.getItem('rm_vp2')||'{}');
+    var hit=(c.list||[]).filter(function(x){return x.p==='voicelab'&&(x.key||'').trim()})[0];
+    if(hit)return String(hit.key).trim();
+  }catch(e){}
+  return '';
+}
+function listHasVL(){
+  try{var c=JSON.parse(localStorage.getItem('rm_vp2')||'{}');
+    return (c.list||[]).some(function(en){return en.p==='voicelab'&&(en.key||'').trim()});
+  }catch(e){return false}}
+function keyFn(){
+  if(listHasVL())return '';
+  var k=realKey(null);
+  return k||'__builtin__';
+}
+function sleep(ms){return new Promise(function(r){setTimeout(r,ms)})}
+function progress(i,n){
+  try{
+    var t='⏳ বিল্ট-ইন ভয়েস · অংশ '+(i+1)+'/'+n+'…';
+    var btn=document.getElementById('aiVoiceBtn');
+    if(btn&&btn.disabled)btn.textContent=t;
+    var aus=document.getElementById('aus');
+    if(aus)aus.textContent=' '+t;
+  }catch(e){}
+}
+var hits=[];
+async function pace(){
+  var now=Date.now();
+  hits=hits.filter(function(t){return now-t<60000});
+  if(hits.length>=9){
+    var wait=60000-(now-hits[0])+500;
+    if(wait>0)await sleep(wait);
+    now=Date.now();hits=hits.filter(function(t){return now-t<60000});
+  }
+  hits.push(Date.now());
+}
+async function post(url,headers,body){
+  var ctl=('AbortController' in window)?new AbortController():null;
+  var tm=ctl?setTimeout(function(){try{ctl.abort()}catch(e){}},TIMEOUT):0;
+  try{
+    return await fetch(url,{method:'POST',headers:headers,body:body,
+      signal:ctl?ctl.signal:undefined});
+  }finally{if(tm)clearTimeout(tm)}
+}
+async function audioFrom(r){
+  var ct=(r.headers.get('content-type')||'').toLowerCase();
+  if(ct.indexOf('application/json')<0)return r.arrayBuffer();
+  var j=await r.json();
+  var url=j.audioUrl||j.audio_url||j.url||j.mp3Url||j.wavUrl||
+    (j.result&&(j.result.wavUrl||j.result.mp3Url||j.result.audioUrl));
+  if(url){var a=await fetch(url);if(!a.ok)throw new Error('বিল্ট-ইন ভয়েসের অডিও আনা যায়নি');return a.arrayBuffer()}
+  var b64=j.audio||j.audioBase64||j.base64;
+  if(b64){var bin=atob(String(b64).replace(/^data:[^,]+,/,'')),u=new Uint8Array(bin.length);
+    for(var i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return u.buffer}
+  throw new Error('বিল্ট-ইন ভয়েসের উত্তর বোঝা যায়নি');
+}
+function bodyOf(text,vid,tune){
+  return JSON.stringify({text:text,language:'bn',voice_id:vid||DEF,characterVoiceId:vid||DEF,
+    speed:tune&&tune.req?+Math.max(.6,Math.min(1.5,tune.req)).toFixed(2):1});
+}
+function isAbort(e){return e&&(e.name==='AbortError'||/abort/i.test(String(e.message||e)))}
+async function fetchOwn(text,vid,tune,k){
+  var r=await post(V1_URL,{'x-api-key':k,'Content-Type':'application/json',
+    'Accept':'audio/mpeg,audio/wav,audio/*,application/json'},bodyOf(text,vid,tune));
+  if(!r.ok){var d='';try{d=(await r.text()).slice(0,140)}catch(_){}
+    var x=new Error('নিজের key-তে ভয়েস হয়নি ('+r.status+')'+(d?' — '+d:''));
+    x.code=(r.status===401||r.status===403)?'auth':(r.status===429?'rate':'http');
+    x.status=r.status;throw x}
+  return audioFrom(r);
+}
+async function fetchApp(text,vid,tune,depth){
+  var body=bodyOf(text,vid,tune),lastErr=null;
+  /* আগের মতো ৪ বার নয়: লাইনে জট এড়াতে সর্বোচ্চ ২ বার, timeout-এ ছোট অংশে ১ বার */
+  for(var attempt=0;attempt<2;attempt++){
+    var r=null;
+    await pace();
+    try{r=await post(APP_URL,{'Content-Type':'application/json',
+      'Accept':'audio/mpeg,audio/wav,audio/*,application/json'},body)}
+    catch(e){
+      if(isAbort(e)&&(depth||0)<1&&text.length>120){
+        var halfT=chunkText(text,Math.max(120,Math.floor(text.length/2)));
+        if(halfT.length>1){
+          var bufsT=[];
+          for(var ti=0;ti<halfT.length;ti++)bufsT.push(await fetchApp(halfT[ti],vid,tune,(depth||0)+1));
+          return joinAudio?joinAudio(bufsT):bufsT[0];
+        }
+      }
+      try{r=await post(APP_URL,{'Content-Type':'text/plain;charset=UTF-8'},body)}
+      catch(e2){lastErr=e2}
+    }
+    if(r){
+      if(r.ok)return audioFrom(r);
+      if(r.status===400&&text.length>120&&(depth||0)<3){
+        var half=chunkText(text,Math.max(120,Math.floor(text.length/2)));
+        if(half.length>1){
+          var bufs=[];
+          for(var i=0;i<half.length;i++)bufs.push(await fetchApp(half[i],vid,tune,(depth||0)+1));
+          return joinAudio?joinAudio(bufs):bufs[0];
+        }
+      }
+      if(r.status===429){
+        if(attempt<1){await sleep(20000);continue}
+        var x2=new Error('বিল্ট-ইন ভয়েসের সীমা শেষ, একটু পরে আবার চাপুন');x2.code='rate';throw x2;
+      }
+      if(r.status===502||r.status===503||r.status===504){
+        lastErr=new Error('সার্ভার জাগছে ('+r.status+')');
+      }else{
+        var d='';try{d=(await r.text()).slice(0,140)}catch(_){}
+        var x3=new Error('বিল্ট-ইন ভয়েস তৈরি হয়নি ('+r.status+')'+(d?' — '+d:''));
+        x3.code='http';x3.status=r.status;throw x3;
+      }
+    }
+    if(attempt<1)await sleep(6000);
+  }
+  var xe=new Error('বিল্ট-ইন ভয়েসে সংযোগ হয়নি — সার্ভার সাড়া দিচ্ছে না, অন্য চালু provider দিয়ে চেষ্টা হচ্ছে');
+  xe.code='net';throw xe;
+}
+async function runChunks(chunks,fn){
+  /* একটা করে: ফ্রি সার্ভিসের লাইন একটা করে নেয়, একসাথে পাঠালে ভেঙে যায় */
+  if(chunks.length===1){progress(0,1);return fn(chunks[0])}
+  var raw=[];
+  for(var i=0;i<chunks.length;i++){
+    progress(i,chunks.length);
+    raw.push(await fn(chunks[i]));
+  }
+  return joinAudio?joinAudio(raw):raw[0];
+}
+async function synth(text,vid,tune,en){
+  var chunks=chunkText(text,240);
+  if(!chunks.length)throw new Error('ভয়েসের লেখা খালি');
+  var k=realKey(en);
+  if(k){
+    try{
+      return await runChunks(chunks,function(c){return fetchOwn(c,vid,tune,k)});
+    }catch(e){
+      try{console.warn('[বিল্ট-ইন] নিজের key-তে হয়নি, key-ছাড়া পথে যাচ্ছি',e&&e.message)}catch(_){}
+    }
+  }
+  return runChunks(chunks,function(c){return fetchApp(c,vid,tune,0)});
+}
+function register(){
+  if(window.RM_FEEL&&window.RM_FEEL.addProvider){
+    window.RM_FEEL.addProvider({id:'voicelab',name:'বিল্ট-ইন ভয়েস',synth:synth,key:keyFn,
+      voices:{male:DEF,female:DEF}});
+    return true}
+  return false}
+register();
+/* দেরিতে register হওয়া পুরোনো ব্লক যেন এটাকে ঢেকে না দেয় */
+var tries=0,iv=setInterval(function(){register();if(++tries>20)clearInterval(iv)},500);
+if(window.RM_VOICELAB){
+  if(!window.RM_VOICELAB.synthOrig)window.RM_VOICELAB.synthOrig=window.RM_VOICELAB.synth;
+  window.RM_VOICELAB.synth=synth;
+}
+window.RM_VL_SPEED_FIX={synth:synth,key:keyFn,endpoint:APP_URL,timeout:TIMEOUT,sequential:true};
+}catch(e){try{console.warn('[বিল্ট-ইন গতি ফিক্স]',e)}catch(_){}}
+})();
+/* ===== [বিল্ট-ইন গতি ফিক্স] END ===== */
+</script>
 </body></html>
