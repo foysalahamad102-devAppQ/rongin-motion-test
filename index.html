@@ -493,7 +493,7 @@ function mkHits2(){if(!data)return;const P=(t,k,pri)=>hits.push({t,k,pri});
  if(e.type==='char'&&!e.sfx&&/^(qiyam|ruku|sajda|tashahhud|namaz|takbir|salam|dua|duastand|wudu)$/.test(e.action||'')){const pa=e.action,Pt={namaz:[1.4,3.15,4.4,6.35,7.8,9.75],takbir:[.05,.5],salam:[.6,2.2],dua:[.4,3],duastand:[.4,3],wudu:[]}[pa]||[.05];
   Pt.forEach(x=>{if(d+x<D-.2)P(t0+d+x,'swish',4)});
   if(pa==='wudu'){for(let c0=0;d+c0<D-.3;c0+=6.6)[[0,1.6],[4.9,6.3]].forEach(w=>{for(let x=(c0===0&&w[0]===0)?.55:w[0];x<w[1]&&d+c0+x<D-.3;x+=.55)P(t0+d+c0+x,'splash',4)})}}
- if(e.type==='char'&&!e.sfx&&/^(cry|sad)$/.test(e.face||'')&&!(e.face==='sad'&&e.talk)&&e.action!=='sleep'){for(let q=.4,n=0;q<D-d-.4&&n<3;q+=2.4,n++)P(t0+d+q,'cry',4)} // [কান্না-ট্রিগার] face:"cry"/"sad" দিলে নিজে কান্নার সুর (কথা বললে বাজে না)
+ if(e.type==='char'&&!e.sfx&&/^(cry|sad)$/.test(e.face||'')&&!(e.face==='sad'&&e.talk)&&e.action!=='sleep'){for(let q=.4,n=0;q<D-d-.4&&n<2;q+=3.2,n++)P(t0+d+q,'cry',4) /* [সাউন্ড-ন্যাচারাল v1] আগে n<3;q+=2.4 ছিল — কান্না ৩ বার থেকে ২ বার */} // [কান্না-ট্রিগার] face:"cry"/"sad" দিলে নিজে কান্নার সুর (কথা বললে বাজে না)
  if(e.type==='char'&&!e.sfx&&e.action==='roll'){for(let q=1.1,n=0;q<D-d-.3&&n<4;q+=1.1,n++)P(t0+d+q,'laugh',4)} // [হাসি-ট্রিগার] roll চললে হাসি বারবার
 //   if(e.type==='char'&&(e.toX!=null||e.toY!=null)&&/^(walk|run|sneak)$/.test(e.action||'walk')){const st=e.action==='run'?.32:e.action==='sneak'?.55:.4,md=Math.max(.3,e.moveDur||2);for(let q=.1;q<md&&d+q<D-.3;q+=st)P(t0+d+q,'step',0)}})})} // পুরোনো
    if(e.type==='char'&&(e.toX!=null||e.toY!=null)&&/^(walk|run|sneak)$/.test(e.action||'walk')){const kn=e.kind||'human',hm=/^(human|cat|dog)$/.test(kn),ag=e.age,sp0=(e.action==='run'?(hm?11:12):e.action==='sneak'?4:7)*(hm?(ag==='old'?.65:ag==='child'?1.25:1):1),st=Math.PI/sp0,md=Math.max(.3,e.moveDur||2);for(let q=st/2;q<md&&d+q<D-.3;q+=st)P(t0+d+q,'step',0)}})})} // [সাউন্ড-সময়]
@@ -613,6 +613,42 @@ sfxMore=function(k,T,g){
  case'bubble':for(let j=0;j<10;j++){const f=R(300,900);O('sine',f,f*2,.07,.05,j*.12+R(0,.05))}break;
  default:return _sfxMore0(k,T,g)}
  return true};
+// ===== [সাউন্ড-ন্যাচারাল v1] বিরক্তিকর সিনথ-গলার সাউন্ড সরিয়ে স্বাভাবিক শব্দ =====
+// বসবে: sfxMore প্যাচের (default:return _sfxMore0(k,T,g)} / return true};) ঠিক পরে
+var RM_SFX_FIX={
+  cry:'sniff',    // কান্না: 'sniff' = হালকা নাক টানা | 'none' = একদম নিঃশব্দ | 'old' = আগেরটা
+  laugh:'none',   // হাসি:   'none' = নিঃশব্দ | 'breath' = হালকা দম-ছাড়া হাসি | 'old'
+  sad:'sigh',     // দুঃখের সুর: 'sigh' = দীর্ঘশ্বাস | 'none' | 'old'
+  fail:'thud',    // ব্যর্থতা: 'thud' = নরম ধপ | 'none' | 'old'
+  sting:'gasp',   // চমক: 'gasp' = হঠাৎ দম নেওয়া | 'none' | 'old'
+  boing:'thud',   // লাফ: 'thud' = নরম নামার শব্দ | 'none' | 'old'
+  animals:'keep'  // পশুপাখি (moo/meh/cluck/caw/quack/meow/bark/roar/crow_rooster): 'keep' | 'mute'
+};
+var RM_REAL={};      // আসল রেকর্ডিং বসাতে চাইলে: RM_REAL.cry="data:audio/mp3;base64,...."  (কী = sfx-এর নাম)
+var RM_REAL_BUF={};
+(function(){try{Object.keys(RM_REAL).forEach(function(k){var u=RM_REAL[k];if(!u)return;var dc=new(window.AudioContext||window.webkitAudioContext)(),b=atob(u.split(',')[1]),a=new Uint8Array(b.length);for(var i=0;i<b.length;i++)a[i]=b.charCodeAt(i);dc.decodeAudioData(a.buffer).then(function(x){RM_REAL_BUF[k]=x;try{dc.close()}catch(e){}}).catch(function(){try{dc.close()}catch(e){}})})}catch(e){}})();
+const _sfxMore1=sfxMore;
+sfxMore=function(k,T,g){
+  const F=RM_SFX_FIX;
+  if(RM_REAL_BUF[k]){const rb=RM_REAL_BUF[k],s=ac.createBufferSource();s.buffer=rb;g.gain.setValueAtTime(.85,T);s.connect(g);s.start(T);s.stop(T+Math.min(rb.duration,8));return true}
+  if(F.animals==='mute'&&/^(moo|meh|cluck|crow_rooster|caw|quack|meow|bark|roar)$/.test(k))return true;
+  const m=Object.prototype.hasOwnProperty.call(F,k)?F[k]:null;
+  if(m==null||m==='old')return _sfxMore1(k,T,g);
+  if(m==='none')return true;
+  const R=(a,b)=>a+Math.random()*(b-a);
+  const N=(ty,f0,f1,d,v,Q,t0)=>{t0=t0||0;const s=ac.createBufferSource(),f=ac.createBiquadFilter(),h=ac.createGain();s.buffer=noiseB;f.type=ty;f.Q.value=Q||1;f.frequency.setValueAtTime(f0,T+t0);f.frequency.exponentialRampToValueAtTime(f1,T+t0+d);h.gain.setValueAtTime(.0001,T+t0);h.gain.linearRampToValueAtTime(v,T+t0+Math.min(.02,d/3));h.gain.exponentialRampToValueAtTime(.0001,T+t0+d);s.connect(f);f.connect(h);h.connect(g);s.start(T+t0);s.stop(T+t0+d+.03)};
+  const O=(ty,f0,f1,d,v,t0)=>{t0=t0||0;const o=ac.createOscillator(),h=ac.createGain();o.type=ty;o.frequency.setValueAtTime(f0,T+t0);o.frequency.exponentialRampToValueAtTime(f1,T+t0+d);h.gain.setValueAtTime(v,T+t0);h.gain.exponentialRampToValueAtTime(.0001,T+t0+d);o.connect(h);h.connect(g);o.start(T+t0);o.stop(T+t0+d+.03)};
+  switch(k+':'+m){
+  case'cry:sniff':{ // দুটো নরম নাক-টানা, গলার সুর নেই
+    const a=R(1300,1700);N('bandpass',a,a*2.2,.17,.06,1.3,0);N('highpass',4200,5200,.09,.012,1,.03);
+    const b=R(1200,1500);N('bandpass',b,b*2,.14,.045,1.3,.34);N('highpass',4200,5200,.08,.01,1,.37);break}
+  case'laugh:breath':[0,1,2,3].forEach(j=>N('bandpass',R(1000,1300),R(600,800),.09,.06-j*.008,1.6,j*.17));break;
+  case'sad:sigh':N('bandpass',1100,450,.9,.05,.8);N('lowpass',700,250,.7,.04,.7,.05);break;
+  case'fail:thud':O('sine',150,48,.24,.4);N('lowpass',600,150,.2,.25,1);break;
+  case'sting:gasp':N('bandpass',900,2600,.24,.09,.9);N('highpass',3500,5200,.12,.02,1,.05);break;
+  case'boing:thud':{const f=R(110,140);O('sine',f,f*.42,.1,.22);N('bandpass',R(900,1400),400,.05,.1,1.2)}break;
+  default:return _sfxMore1(k,T,g)}
+  return true};
 // ===== [সাউন্ড-রিয়েল v1 — ব্যাকগ্রাউন্ড] বৃষ্টির ফোঁটা, ভিড়ের গুঞ্জন, কড়াইয়ের চড়চড় =====
 // বসবে: উপরের sfxMore প্যাচের ঠিক পরে
 const _ambSet2=ambSet;
@@ -8031,7 +8067,16 @@ async function run(){
             let b;for(let _t=0;;_t++){try{b=await renderSeg(AC,en,as,seg,tune);break}catch(e2){if(_t>=2||!(e2.code==='rate'||e2.code==='net'))throw e2;await new Promise(r=>setTimeout(r,1500*(_t+1)))}}
             b=padBuf(AC,b,tune.pre,tune.post);
             got=b;PIN.en=en;break;
-          }catch(e){last=e;if(e.code==='auth'||e.code==='rate'||e.code==='net'||e.code==='voiceid')if(!PIN.en)COOL[ck0]=Date.now()+3e5}}
+          }catch(e){last=e;
+            /* [402-ফলব্যাক] আগের লাইন: if(e.code==='auth'||e.code==='rate'||e.code==='net'||e.code==='voiceid')if(!PIN.en)COOL[ck0]=Date.now()+3e5
+               প্ল্যান/কোটা (402/payment_required/quota) হলে provider COOL + PIN ছেড়ে দেওয়া,
+               যাতে লুপ পরের provider — বিল্ট-ইন ভয়েস (তালিকার শেষে) — পর্যন্ত যায়।
+               বিল্ট-ইন বন্ধ থাকলে engines()-এ সে নেই, তাই আসল এররই দেখাবে। */
+            if(e.code==='paid'||e.code==='quota'||/402|payment_required|paid_plan|quota|credit|subscription/i.test(e.message||'')){
+              COOL[ck0]=Date.now()+3e5;
+              if(PIN.en===en)PIN.en=null;
+              if(en.p!=='voicelab'&&c.list.some(x=>x.p==='voicelab'))msg('⚠️ '+(en.p==='elevenlabs'?'ElevenLabs':en.p==='cartesia'?'Cartesia':'Azure')+'-এর প্ল্যানে এই ভয়েস চলছে না — বিল্ট-ইন ভয়েস দিয়ে বানাচ্ছি');
+            }else if(e.code==='auth'||e.code==='rate'||e.code==='net'||e.code==='voiceid')if(!PIN.en)COOL[ck0]=Date.now()+3e5}}
         if(!got)throw (PIN.en&&last)?err(last.code||'http',(last.message||'ভয়েস তৈরি হয়নি')+' — কণ্ঠ এক রাখতে অন্য provider-এ যাওয়া হয়নি। আবার চাপুন, বানানো অংশ আবার লাগবে না।'):(last||err('http','ভয়েস তৈরি হয়নি'));
         parts.push(got)}
       if(parts.length===1)bufs.set(p.job.i,parts[0]);
@@ -8579,6 +8624,20 @@ async function runFull(orig){
   var list=[];
   try{list=(window.RM_VP2&&window.RM_VP2.migrate().list)||[]}catch(e){}
   if(!list.length)return orig(); /* key নেই: আগের পথই বার্তা দেখাবে */
+  /* [402-ফলব্যাক] আগের কোড শুধু list[0] চালাত, বিল্ট-ইন ভয়েস তালিকাতেই ছিল না,
+     তাই ElevenLabs 402/payment_required হলে পুরো কাজ থেমে যেত। এখন:
+     rm_vp_on-এ বন্ধ provider বাদ, বিল্ট-ইন চালু থাকলে সে ফলব্যাক হিসেবে থাকে। */
+  var isOn=function(p){return !window.RM_VP_ON||window.RM_VP_ON.isOn(p)};
+  list=list.filter(function(en){return isOn(en.p)});
+  if(!list.length)return orig(); /* সব বন্ধ: আগের পথই (engines ফিল্টারসহ) বার্তা/ভয়েস দেবে */
+  var builtinEn=null;
+  if(isOn('voicelab')&&!list.some(function(en){return en.p==='voicelab'})){
+    var DEF=(window.RM_VOICELAB&&window.RM_VOICELAB.DEF)||'vp_bn_1794905577684_a81f8b';
+    builtinEn={p:'voicelab',key:'__builtin__',extra:{voices:{male:DEF,female:DEF}}};
+  }
+  var isPlanErr=function(e){return !!e&&(e.code==='paid'||e.code==='quota'||
+    /402|payment_required|paid_plan|quota|credit|subscription|library voices/i.test(e.message||''))};
+  var provName=function(p){return p==='elevenlabs'?'ElevenLabs':p==='cartesia'?'Cartesia':p==='azure'?'Azure':'বিল্ট-ইন ভয়েস'};
   if(busy)return; busy=true;
   var btn=$id('aiVoiceBtn'),aus=$id('aus'),old=btn?btn.textContent:'';
   var AC=null;
@@ -8587,16 +8646,35 @@ async function runFull(orig){
     if(aus)aus.textContent=' পুরো স্ক্রিপ্ট একসাথে বানাচ্ছি…';
     var full=scenes.map(function(s){return String(s.voiceText).trim()}).join('।   ');
     var parts=chunksOf(full,2500);
-    var en=list[0],sp=speakers[ids[0]];
-    var as=await V.assignVoice(en,sp,data);
+    /* আগের কোড: var en=list[0],sp=speakers[ids[0]]; একটাই provider, ফলব্যাক নেই */
+    var sp=speakers[ids[0]];
     AC=new (window.AudioContext||window.webkitAudioContext)();
-    var bufs=[];
-    for(var i=0;i<parts.length;i++){
-      var seg={text:parts[i],tts:parts[i],sp:sp};
-      var tune=V.tuneOf(sp,{name:'neutral',level:1,why:''},seg);
-      bufs.push(await V.renderSeg(AC,en,as,seg,tune));
-      if(aus)aus.textContent=' পুরো ভয়েস '+(i+1)+'/'+parts.length+'…';
+    var bufs=null,lastErr=null;
+    var tries=[list[0]]; if(builtinEn)tries.push(builtinEn);
+    for(var ti=0;ti<tries.length;ti++){
+      var en=tries[ti];
+      try{
+        var as=await V.assignVoice(en,sp,data);
+        bufs=[];
+        for(var i=0;i<parts.length;i++){
+          var seg={text:parts[i],tts:parts[i],sp:sp};
+          var tune=V.tuneOf(sp,{name:'neutral',level:1,why:''},seg);
+          bufs.push(await V.renderSeg(AC,en,as,seg,tune));
+          if(aus)aus.textContent=' পুরো ভয়েস '+(i+1)+'/'+parts.length+(en.p==='voicelab'?' · বিল্ট-ইন ভয়েস':' · '+provName(en.p))+'…';
+        }
+        lastErr=null;break;
+      }catch(e){
+        lastErr=e;bufs=null;
+        /* প্ল্যান/কোটা এরর + বিল্ট-ইন চালু থাকলেই ফলব্যাক; নইলে আসল এরর */
+        if(ti===0&&builtinEn&&en.p!=='voicelab'&&isPlanErr(e)){
+          say('⚠️ '+provName(en.p)+'-এর প্ল্যানে এই ভয়েস চলছে না — বিল্ট-ইন ভয়েস দিয়ে বানাচ্ছি');
+          if(aus)aus.textContent=' '+provName(en.p)+' প্ল্যানে আটকেছে — বিল্ট-ইন ভয়েস দিয়ে বানাচ্ছি…';
+          continue;
+        }
+        throw e;
+      }
     }
+    if(!bufs)throw lastErr||new Error('ভয়েস তৈরি হয়নি');
     var file=new File([wavBlob(bufs,AC.sampleRate)],'ai-voice-full.wav',{type:'audio/wav'});
     try{AC.close()}catch(e){} AC=null;
     try{lastFile=file}catch(e){}
