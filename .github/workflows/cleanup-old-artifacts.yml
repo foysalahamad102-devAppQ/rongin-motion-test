@@ -1,0 +1,60 @@
+name: Cleanup old artifacts (temporary)
+on:
+  workflow_dispatch:
+permissions:
+  actions: write
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete old artifacts keeping newest per name
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request
+          token = os.environ["GH_TOKEN"]
+          repo = os.environ["REPO"]
+          def api(method, path):
+              req = urllib.request.Request(
+                  "https://api.github.com" + path,
+                  method=method,
+                  headers={
+                      "Authorization": "Bearer " + token,
+                      "Accept": "application/vnd.github+json",
+                      "X-GitHub-Api-Version": "2022-11-28",
+                  },
+              )
+              with urllib.request.urlopen(req) as r:
+                  body = r.read()
+                  return json.loads(body) if body else {}
+          artifacts = []
+          page = 1
+          while True:
+              data = api("GET", f"/repos/{repo}/actions/artifacts?per_page=100&page={page}")
+              batch = data.get("artifacts", [])
+              artifacts.extend(batch)
+              if len(batch) < 100:
+                  break
+              page += 1
+          artifacts.sort(key=lambda a: a["created_at"], reverse=True)
+          keep_ids = set()
+          seen_names = set()
+          for a in artifacts:
+              if a["name"] not in seen_names:
+                  seen_names.add(a["name"])
+                  keep_ids.add(a["id"])
+          total_mb = sum(a["size_in_bytes"] for a in artifacts) / 1048576
+          print(f"repo={repo} artifacts={len(artifacts)} total={total_mb:.1f} MB keep={len(keep_ids)}")
+          deleted = 0
+          freed = 0
+          for a in artifacts:
+              if a["id"] in keep_ids:
+                  print(f"KEEP {a['name']} {a['created_at']} {a['size_in_bytes']/1048576:.1f} MB")
+                  continue
+              api("DELETE", f"/repos/{repo}/actions/artifacts/{a['id']}")
+              deleted += 1
+              freed += a["size_in_bytes"]
+          print(f"deleted={deleted} freed={freed/1048576:.1f} MB")
+          PY
